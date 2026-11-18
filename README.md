@@ -77,7 +77,7 @@ VITE_API_BASE=http://127.0.0.1:8000/api VITE_USE_MOCK=false \
 注册 → 学号核验 → 摇一摇 → 点赞/收藏 → 发布打卡 → 发起投票 → 投票 → 我的页 → 退出登录。
 
 > 联调用的测试账号会长占学籍（一个学号只能绑一个账号）。测试完执行
-> `python backend/scripts/cleanup_e2e.py` 清理，再 `cd backend && python manage.py seed` 恢复 3 条学籍。
+> `python backend/scripts/cleanup_e2e.py` 清理，再 `cd backend && python manage.py seed` 恢复演示学籍。
 
 ## 申请复审（投票的二次裁决）
 
@@ -232,10 +232,11 @@ CSV 需要表头 `学号,姓名,班级,学院`（列顺序无所谓，按表头�
 
 ```bash
 python backend/scripts/cleanup_e2e.py     # 清理旧测试账号
-cd backend && python manage.py seed       # 恢复 3 条学籍
+cd backend && python manage.py seed       # 恢复演示学籍
 ```
 
-然后用浏览器 A 注册并核验 20230001，发 5 条打卡；浏览器 B 注册并核验 20230002，
+然后用浏览器 A 注册并核验 `20230001 / 张同学 / 计算机学院`（演示学籍），发 5 条打卡；
+浏览器 B 用班里另一个真实学号（如 `2024141460022 / 李欣瑞 / 计算机学院`）注册核验，
 逐条举报；B 提交第 5 条时返回 `autoMuted=true`，A 再刷新页面就能看到禁言横幅。
 
 已实测：5 次举报后 A 的 `status=muted`、`ban_until` 为 24 小时后，

@@ -21,7 +21,7 @@ python -m pip install -r requirements.txt
 cp .env.example .env          # Windows: copy .env.example .env（不改也能跑，dev 有默认值）
 
 python manage.py migrate
-python manage.py seed         # 6 个档口 + 16 个菜品 + 3 条学籍
+python manage.py seed         # 6 个档口 + 16 个菜品 + 1 条演示学籍
 python manage.py seed --admin # 可选：再建后台账号 admin / admin123456
 python manage.py runserver    # http://127.0.0.1:8000
 ```

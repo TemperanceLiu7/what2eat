@@ -1,13 +1,16 @@
 """``python manage.py bootstrap`` —— 云端首次启动的一键初始化（幂等，可重复执行）。
 
-Render 免费档没有 Shell / 一次性任务，`migrate` 之后没有任何入口再补数据，
-所以把「演示数据 + 学籍 + 后台账号」收敛成一个命令，挂到 startCommand 里：
+免费档没有 Shell / 一次性任务，`migrate` 之后没有任何入口再补数据，
+所以把「演示数据 + 真实学籍 + 后台账号」收敛成一个命令，挂到启动命令里：
 
     python manage.py migrate --no-input && python manage.py bootstrap && gunicorn ...
 
 做的事：
-1. 调 ``seed``：6 个档口 / 16 道菜 / 3 条学籍占位账号（按名字 upsert，重复执行不产生脏数据）
-2. 按环境变量建后台账号（未设置 ``ADMIN_PASSWORD`` 就跳过，避免线上出现默认弱口令）
+1. 调 ``seed``：6 个档口 / 16 道菜 / 1 条演示学籍（按名字 upsert，重复执行不产生脏数据）
+   并清掉历史遗留的假学籍（李同学 20230002 / 王同学 20230003）
+2. 调 ``import_students`` 导入 ``data/students.csv``：真实班级学籍白名单
+   （seed 里那 3 条是演示用的占位账号，真实同学注册要靠这一步）
+3. 按环境变量建后台账号（未设置 ``ADMIN_PASSWORD`` 就跳过，避免线上出现默认弱口令）
 
 环境变量：
     ADMIN_USERNAME   后台账号名，默认 admin
@@ -16,15 +19,20 @@ Render 免费档没有 Shell / 一次性任务，`migrate` 之后没有任何入
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 
 from core.models import User
 
+# 真实学籍表（学号,姓名,班级,学院）；文件不在就跳过，不影响部署
+STUDENTS_CSV = Path(settings.BASE_DIR) / "data" / "students.csv"
+
 
 class Command(BaseCommand):
-    help = "初始化演示数据与后台账号（幂等，供云端部署时自动执行）"
+    help = "初始化演示数据、真实学籍与后台账号（幂等，供云端部署时自动执行）"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -37,18 +45,26 @@ class Command(BaseCommand):
             action="store_true",
             help="只处理后台账号，不导入演示数据",
         )
+        parser.add_argument(
+            "--skip-students",
+            action="store_true",
+            help="跳过 data/students.csv（真实学籍）导入",
+        )
 
     def handle(self, *args, **options):
         if not options["skip_seed"]:
-            self.stdout.write(self.style.MIGRATE_HEADING("[1/2] 导入演示数据"))
+            self.stdout.write(self.style.MIGRATE_HEADING("[1/3] 导入演示数据"))
             call_command("seed", stdout=self.stdout, stderr=self.stderr)
+            self._prune_demo_roster()
         else:
             self.stdout.write("跳过演示数据")
+
+        self._import_students(skip=options["skip_students"])
 
         if options["skip_admin"]:
             return
 
-        self.stdout.write(self.style.MIGRATE_HEADING("[2/2] 后台账号"))
+        self.stdout.write(self.style.MIGRATE_HEADING("[3/3] 后台账号"))
         username = (os.environ.get("ADMIN_USERNAME") or "admin").strip()
         password = os.environ.get("ADMIN_PASSWORD") or ""
 
@@ -85,3 +101,47 @@ class Command(BaseCommand):
             role=User.Role.ADMIN,
         )
         self.stdout.write(self.style.SUCCESS(f"  已创建后台账号 {username}"))
+
+    # ------------------------------------------------------------------
+    def _prune_demo_roster(self) -> None:
+        """清掉已经不在 ROSTER 里的演示学籍占位账号。
+
+        只动 ``roster_2023000x`` 这种演示区间，真实学籍（roster_2024141xxxxxx）不受影响；
+        已经被真人账号绑定的学号也不会留下占位行，所以这里只删无用占位。
+        """
+        from core.management.commands.seed import ROSTER
+
+        keep = {item["student_id"] for item in ROSTER}
+        stale = User.objects.filter(username__startswith="roster_2023000").exclude(
+            student_id__in=keep
+        )
+        names = list(stale.values_list("student_id", "name"))
+        if not names:
+            return
+        deleted, _ = stale.delete()
+        detail = "、".join(f"{sid}({name})" for sid, name in names)
+        self.stdout.write(self.style.WARNING(f"  清理历史假学籍 {deleted} 条：{detail}"))
+
+    # ------------------------------------------------------------------
+    def _import_students(self, skip: bool) -> None:
+        """导入真实学籍白名单（幂等：已存在的学号不会重复建）。"""
+        if skip:
+            self.stdout.write("跳过真实学籍")
+            return
+
+        self.stdout.write(self.style.MIGRATE_HEADING("[2/3] 导入真实学籍"))
+        if not STUDENTS_CSV.exists():
+            self.stdout.write(
+                self.style.WARNING(f"  没找到 {STUDENTS_CSV}，跳过（演示数据仍可用）")
+            )
+            return
+
+        try:
+            call_command(
+                "import_students",
+                str(STUDENTS_CSV),
+                stdout=self.stdout,
+                stderr=self.stderr,
+            )
+        except Exception as exc:  # 学籍导入失败不该拖垮整个启动流程
+            self.stdout.write(self.style.ERROR(f"  学籍导入失败：{exc}"))

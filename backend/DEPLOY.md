@@ -64,7 +64,7 @@ python manage.py migrate --no-input && python manage.py bootstrap && gunicorn co
 ```
 
 - `migrate`：建 9 张表
-- `bootstrap`：幂等导入 6 个档口 / 16 道菜 / 3 条学籍，并按环境变量建后台账号
+- `bootstrap`：幂等导入 6 个档口 / 16 道菜 / 1 条演示学籍 + `data/students.csv` 里的真实学籍，并按环境变量建后台账号
 - 三条命令都能重复执行，每次部署或重启都安全（已实测连跑两次，数据不重复）
 
 后台账号在 **Environment → ADMIN_PASSWORD** 里填（蓝图里已声明为 `sync:false`，
@@ -143,7 +143,7 @@ python manage.py migrate --no-input && python manage.py bootstrap && gunicorn co
 | 文件 | 改动 |
 | --- | --- |
 | `render.yaml` | **删掉 `preDeployCommand`**（免费档不支持，会直接部署失败）；`migrate + bootstrap` 移入 `startCommand`；`healthCheckPath` 改指 `/api/health/`；新增 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 环境变量 |
-| `core/management/commands/bootstrap.py` | **新增**。一次完成「演示数据 + 学籍 + 后台账号」，幂等，可挂到启动命令里（免费档没 Shell，必须自动化） |
+| `core/management/commands/bootstrap.py` | **新增**。一次完成「演示数据 + 真实学籍（data/students.csv）+ 后台账号」，幂等，可挂到启动命令里（免费档没 Shell，必须自动化） |
 | `core/views.py` | 新增 `HealthView`：`SELECT 1` 探库，库不通返回 503 |
 | `core/urls.py` | 注册 `/api/health/` |
 

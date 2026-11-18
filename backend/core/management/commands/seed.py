@@ -3,7 +3,7 @@
 内容（与前端 ``src/data/db.js`` 的演示数据一致，方便前后端对照）：
 - 6 个档口（3 食堂 + 1 饭店 + 1 外卖 + 1 夜市）
 - 16 个菜品
-- 3 条学籍（用于 ``/api/auth/bind-student/`` 三重核验）
+- 1 条演示学籍（真实名单由 ``import_students`` 从 ``data/students.csv`` 导入）
 
 用法::
 
@@ -69,10 +69,10 @@ DISHES: list[dict] = [
 ]
 
 # 学籍名单：学号 + 姓名 + 学院，三重核验的数据源
+# 只保留一条演示学籍：真实班级名单走 data/students.csv 导入，
+# 这里留一条是为了离线演示 / 冒烟脚本 / 后台手工验证核验流程。
 ROSTER: list[dict] = [
     {"student_id": "20230001", "name": "张同学", "college": "计算机学院"},
-    {"student_id": "20230002", "name": "李同学", "college": "外国语学院"},
-    {"student_id": "20230003", "name": "王同学", "college": "机械工程学院"},
 ]
 
 DEMO_ADMIN_USERNAME = "admin"
@@ -80,7 +80,7 @@ DEMO_ADMIN_PASSWORD = os.environ.get("DEMO_ADMIN_PASSWORD", "admin123456")
 
 
 class Command(BaseCommand):
-    help = "导入演示数据：6 个档口 + 16 个菜品 + 3 条学籍"
+    help = "导入演示数据：6 个档口 + 16 个菜品 + 1 条演示学籍"
 
     def add_arguments(self, parser):
         parser.add_argument(

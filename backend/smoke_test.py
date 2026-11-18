@@ -75,11 +75,9 @@ def main() -> int:
 
     suffix = str(int(time.time()))[-6:]
     username = f"smoke_{suffix}"
-    # seed 里的 3 条学籍；已被别的账号绑掉的会自动跳过，保证脚本可重复跑
+    # 只剩一条演示学籍（真实名单由 import_students 导入）；被绑掉时提示重跑 seed --reset
     roster = [
         ("20230001", "张同学", "计算机学院"),
-        ("20230002", "李同学", "外国语学院"),
-        ("20230003", "王同学", "机械工程学院"),
     ]
 
     print(f"→ 目标：{base}\n")
@@ -143,7 +141,7 @@ def main() -> int:
 
     if not bound:
         print(
-            "\n3 条演示学籍都已被绑定（重复跑会这样）。先执行 `python manage.py seed --reset` 再跑本脚本。"
+            "\n演示学籍 20230001 已被绑定（重复跑会这样）。先执行 `python manage.py seed --reset` 再跑本脚本。"
         )
         return 1
 
