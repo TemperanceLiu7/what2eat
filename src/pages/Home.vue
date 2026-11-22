@@ -1,8 +1,8 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { SOURCES, allDishViews, heatOf, isLiked, isFaved } from '@/data/db'
-import { pickRandom, toggleFavorite, toggleLike } from '@/api'
+import { SOURCES } from '@/constants/sources'
+import { listDishes, pickRandom, toggleFavorite, toggleLike } from '@/api'
 import { pushEaten, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import { useIsMobile } from '@/composables/useIsMobile'
@@ -54,28 +54,35 @@ function burstConfetti() {
 const liked = ref(false)
 const faved = ref(false)
 
-const heat = computed(() => (dish.value ? heatOf(dish.value) : 0))
+const heat = computed(() => dish.value?.heat ?? 0)
 
+// 人气榜：从接口拿全量菜品，按热度排序取前 5
+const dishes = ref([])
 const hot = computed(() =>
-  allDishViews()
-    .map((d) => ({ ...d, heat: heatOf(d) }))
-    .sort((a, b) => b.heat - a.heat)
-    .slice(0, 5),
+  [...dishes.value].sort((a, b) => (b.heat || 0) - (a.heat || 0)).slice(0, 5),
 )
+
+onMounted(async () => {
+  try {
+    dishes.value = await listDishes()
+  } catch {
+    dishes.value = []
+  }
+})
 
 const recent = computed(() => ui.eaten.slice(0, 3))
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-/** 真接口会带 liked / favorited，mock 从本地记录里取 */
+/** 接口会带 liked / favorited；没带就查本地状态 */
 function syncFlags(d) {
   if (!d) {
     liked.value = false
     faved.value = false
     return
   }
-  liked.value = d.liked ?? isLiked(d.id)
-  faved.value = d.favorited ?? isFaved(d.id)
+  liked.value = Boolean(d.liked ?? ui.likes?.[d.id])
+  faved.value = Boolean(d.favorited ?? ui.favorites?.[d.id])
 }
 
 async function roll() {

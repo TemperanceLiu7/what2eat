@@ -1,7 +1,7 @@
 ﻿<script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { fmtTime } from '@/data/db'
+import { fmtTime } from '@/utils/format'
 import { isLoggedIn, loadCheckins, loadPreferences, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 

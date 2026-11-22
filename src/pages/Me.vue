@@ -1,7 +1,7 @@
-<script setup>
+﻿<script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { toggleFavorite, usingMock } from '@/api'
+import { toggleFavorite } from '@/api'
 import {
   bindStudent,
   isLoggedIn,
@@ -14,7 +14,6 @@ import {
   mutedUntilText,
   ui,
 } from '@/stores/app'
-import { DEMO_STUDENT } from '@/data/db'
 import { toast } from '@/composables/useToast'
 import UField from '@/ui/UField.vue'
 import UButton from '@/ui/UButton.vue'
@@ -61,12 +60,6 @@ async function doVerify() {
   if (res.ok) await refreshAll()
 }
 
-function fillDemo() {
-  sid.value = DEMO_STUDENT.studentId
-  name.value = DEMO_STUDENT.name
-  college.value = DEMO_STUDENT.college
-}
-
 async function unfav(id) {
   try {
     await toggleFavorite('dish', id)
@@ -81,14 +74,6 @@ async function doLogout() {
   await logout()
   toast('已退出登录')
   router.replace('/login')
-}
-
-function resetAll() {
-  localStorage.removeItem('what2eat:v1')
-  localStorage.removeItem('what2eat:user')
-  localStorage.removeItem('what2eat:eaten')
-  toast('演示数据已清空，正在刷新')
-  setTimeout(() => location.reload(), 500)
 }
 </script>
 
@@ -133,11 +118,6 @@ function resetAll() {
         <UField v-model="college" placeholder="学院，如 计算机学院" />
         <UButton type="primary" block @click="doVerify">提交核验</UButton>
       </div>
-
-      <button v-if="usingMock" class="demo-fill" @click="fillDemo">
-        没有学籍数据？点这里填入演示账号（{{ DEMO_STUDENT.studentId }} / {{ DEMO_STUDENT.name }} /
-        {{ DEMO_STUDENT.college }}）
-      </button>
     </section>
 
     <section v-else class="card verified-card">
@@ -208,13 +188,8 @@ function resetAll() {
 
     <section class="block">
       <button v-if="isLoggedIn" class="reset" @click="doLogout">退出登录</button>
-      <button v-if="usingMock" class="reset" @click="resetAll">清空演示数据</button>
       <p class="muted reset-tip">
-        {{
-          usingMock
-            ? '当前是演示模式：数据只存在这台设备的浏览器里，换个设备就是全新的。'
-            : '当前已连接后端：数据保存在服务器数据库，换设备登录同一账号即可看到。'
-        }}
+        数据保存在服务器数据库，换设备登录同一账号即可看到。
       </p>
     </section>
   </div>
@@ -247,17 +222,6 @@ function resetAll() {
   flex-direction: column;
   gap: 10px;
   max-width: 420px;
-}
-
-.demo-fill {
-  margin-top: 14px;
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--brand);
-  font-size: 12px;
-  text-align: left;
-  line-height: 1.6;
 }
 
 .verified-card {

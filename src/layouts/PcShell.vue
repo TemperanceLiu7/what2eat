@@ -1,7 +1,6 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { usingMock } from '@/api'
 import { isLoggedIn, isVerified, ui } from '@/stores/app'
 import ThemeSwitcher from '@/ui/ThemeSwitcher.vue'
 
@@ -44,8 +43,7 @@ const active = computed(() => route.path)
     </main>
 
     <footer class="pc-footer">
-      课程设计演示 · 同一网址自动适配电脑与手机 ·
-      {{ usingMock ? '数据保存在浏览器本地' : '数据实时同步到服务器，同学之间可以互相看到' }}
+      课程设计演示 · 同一网址自动适配电脑与手机 · 数据实时同步到服务器，同学之间可以互相看到
     </footer>
   </div>
 </template>

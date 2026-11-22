@@ -1,9 +1,9 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { addCheckin, usingMock } from '@/api'
+import { addCheckin } from '@/api'
 import { isLoggedIn, isMuted, isVerified, loadCheckins, mutedUntilText, ui } from '@/stores/app'
-import { fmtTime } from '@/data/db'
+import { fmtTime } from '@/utils/format'
 import { readImage } from '@/utils/image'
 import { toast } from '@/composables/useToast'
 import UField from '@/ui/UField.vue'
@@ -168,7 +168,7 @@ async function submit() {
           <div class="c-foot">
             <span v-if="c.dishName" class="dish-tag">{{ c.dishName }}</span>
             <button
-              v-if="usingMock || (c.userId && c.userId !== ui.user?.id)"
+              v-if="!c.isMine"
               class="report-link"
               @click="openReport(c)"
             >

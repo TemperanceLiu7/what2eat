@@ -1,6 +1,6 @@
 # 后端部署指南（Django + PostgreSQL）
 
-本指南配套 `render.yaml`，把 `backend/` 这套 Django 服务部署到云端，并让 Cloudflare Pages 上的前端从 mock 数据切换到真接口。
+本指南配套 `render.yaml`，把 `backend/` 这套 Django 服务部署到云端，并让前端连上真实接口。
 
 **已验证**（本机 Python 3.14 + Django 5.2.19）：`manage.py check` 0 issues、9 张表迁移成功、`manage.py test core` 33 个用例全绿、前端 `vite build` 构建通过。
 
@@ -94,7 +94,7 @@ python manage.py migrate --no-input && python manage.py bootstrap && gunicorn co
 
 ## 三、前端切到真接口（Cloudflare Pages）
 
-前端默认走 mock（数据在浏览器 localStorage）。切真接口只需在 Pages 加两个环境变量：
+前端连后端只需要一个环境变量（mock 模式已移除，前端恒走真实接口）：
 
 1. Cloudflare 控制台 → **Workers & Pages** → `what2eatt` → **Settings** → **Environment variables**
 2. 给 **Production** 加两条：
@@ -102,7 +102,6 @@ python manage.py migrate --no-input && python manage.py bootstrap && gunicorn co
 | 变量 | 值 |
 | --- | --- |
 | `VITE_API_BASE` | `https://<服务名>.onrender.com/api` |
-| `VITE_USE_MOCK` | `false` |
 
 3. **Deployments** → 最新一条 → **Retry deployment**（环境变量在构建时注入，必须重新构建才生效）
 4. 打开 <https://what2eattt.pages.dev>，用真实账号注册 → 学号核验 → 摇一摇，数据能存住、换设备还在，就说明接通了

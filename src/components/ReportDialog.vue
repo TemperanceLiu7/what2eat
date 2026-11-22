@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { report, usingMock } from '@/api'
+import { report } from '@/api'
 import { isLoggedIn, isVerified } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import UButton from '@/ui/UButton.vue'
@@ -49,8 +49,7 @@ async function submit() {
     emit('close')
     return
   }
-  // mock 的打卡记录没有作者 id，演示模式不强求；真接口必须有
-  if (!usingMock && !props.target?.reportedId) {
+  if (!props.target?.reportedId) {
     toast('这条内容没有可举报的作者')
     return
   }

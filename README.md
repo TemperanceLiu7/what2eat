@@ -1,6 +1,6 @@
 # 校园「今天吃什么」· 同址多端演示版
 
-一个**网址**，同时给电脑和手机用：宽屏进来是 Element Plus 的桌面布局（顶部导航 + 左右分栏），窄屏或手机进来是 Vant 的移动布局（底部 TabBar + 单列卡片）。线上版本已接真实后端（Django + PostgreSQL）；本地开发时把 `VITE_USE_MOCK` 打开即可用模拟数据完整演示，不需要启动 Django。
+一个**网址**，同时给电脑和手机用：宽屏进来是 Element Plus 的桌面布局（顶部导航 + 左右分栏），窄屏或手机进来是 Vant 的移动布局（底部 TabBar + 单列卡片）。前后端已打通：前端 Netlify，后端 Django + PostgreSQL（Railway），数据存在服务器，换设备登录同一账号即可看到。
 
 ## 线上地址
 
@@ -14,7 +14,7 @@
 - 接口文档 <https://what2eat-api-production.up.railway.app/api/docs/>
 - 后台管理 <https://what2eat-api-production.up.railway.app/admin/>
 
-线上版本走**真实后端**（构建时 `VITE_USE_MOCK=false`），数据来自 Railway 上的 PostgreSQL，种子数据 6 个档口 / 16 道菜。
+线上版本连**真实后端**（构建时 `VITE_API_BASE` 指向 Railway），数据在 PostgreSQL 里，种子数据 6 个档口 / 16 道菜。
 
 部署形态：前端 Netlify 静态托管，后端 Railway（Django + gunicorn + PostgreSQL）。代码同时推送到 `Ares5807/what2eat` 与 `TemperanceLiu7/what2eat`，两个仓库内容一致。
 
@@ -38,40 +38,34 @@
 ## 演示流程（建议按这个顺序走）
 
 1. **登录 / 注册** → 右上角「登录 / 注册」或手机端右上角「登录」。
-   - mock 模式：账号 `20230001` / 密码 `123456`（点「填入演示账号」自动填），登录后自动完成核验
-   - 真接口模式：先注册（账号+密码+姓名+学院），再走学号核验
-2. **我的** → 未核验时会拦下来，提交学号 20230001 / 张同学 / 计算机学院完成核验。
+   先注册（账号 + 密码 + 姓名 + 学院），再走学号核验；管理员账号是 `admin`。
+2. **我的** → 未核验时会拦下来，提交自己的真实学号 / 姓名 / 计算机学院完成核验（名单见 `backend/data/students.csv`）。
    这一步是为了让你看到「未认证不能发布」的拦截效果，可以先不登录直接去打卡试试。
 3. **随机推荐** → 选范围（食堂/外卖/饭店/夜市）→ 摇一摇。
    手机上第一次点按钮会申请动作权限，授权后可以直接甩手机抽签。
 4. 抽到结果后点 👍 收藏 / ❤️ 点赞，热度会进入下一轮的加权随机。
 5. **备餐打卡** → 拍照或选图 → 写两句 → 发布（会压成 900px 的 JPEG）。
-6. **吃不吃投票** → 发起投票（默认 6 人，过半需 4 票）→ 自己投一票；
-   mock 模式下还能点「模拟同学」把票数推到「通过」（真接口模式没有这个按钮，需要真实用户来投）。
+6. **吃不吃投票** → 发起投票（默认 6 人，过半需 4 票）→ 自己投一票，拉同学来投满。
+   出结果后可「申请复审」扩大参与人数重新裁决。
 
 ## 登录与前后端联调
 
-页面全部走 `src/api/` 这一层，底下是 mock 还是真 HTTP 由环境变量决定，页面代码不用改。
+页面全部走 `src/api/` 这一层，底下只连一个真实后端（Django + MySQL/PostgreSQL），没有本地假数据模式。
 
-| 模式 | 触发条件 | 数据 |
-|---|---|---|
-| mock（默认） | 不配环境变量，或 `VITE_USE_MOCK` 不是 `false` | 浏览器 localStorage，线上演示站用的就是这个 |
-| 真接口 | `VITE_USE_MOCK=false` + `VITE_API_BASE` | Django + MySQL/PostgreSQL |
-
-切真接口（本地）：
+本地联调：
 
 ```bash
 # 1) 起后端
 cd backend && python manage.py runserver 127.0.0.1:8000
 
 # 2) 带环境变量构建前端
-VITE_API_BASE=http://127.0.0.1:8000/api VITE_USE_MOCK=false \
+VITE_API_BASE=http://127.0.0.1:8000/api \
   node node_modules/vite/bin/vite.js build
 
 # 3) 打开 http://localhost:5180 就是真接口版本
 ```
 
-也可以把这两个变量写进前端根的 `.env.local`（已 gitignore），`pnpm build` 时自动生效。
+也可以把 `VITE_API_BASE` 写进前端根的 `.env.local`（已 gitignore），构建时自动生效。
 
 已联调通过（真实 Django + MySQL）：
 注册 → 学号核验 → 摇一摇 → 点赞/收藏 → 发布打卡 → 发起投票 → 投票 → 我的页 → 退出登录。
@@ -304,24 +298,23 @@ what2eat/
 
 ## 前后端对接方式
 
-页面不直接碰 HTTP，全部经过 `src/api/`（mock 与真接口二选一，见上文「登录与前后端联调」）。
+页面不直接碰 HTTP，全部经过 `src/api/`。
 
 - **前端部署**：Netlify 静态托管（当前），Cloudflare Pages 为历史方案（见下文部署章节）
 - **后端部署**：Railway（Docker + gunicorn + PostgreSQL），代码本身不绑定平台，也支持 SQLite / MySQL、
   WhiteNoise 发静态文件，环境变量与启动命令写在
   [backend/README.md](backend/README.md) 第八节。
 
-切到真后端只需要前端两个环境变量：
+前端只需要一个环境变量指明后端地址：
 
 ```bash
 VITE_API_BASE=https://<后端域名>/api
-VITE_USE_MOCK=false
 ```
 
 ## 两个必须知道的限制
 
 1. **HTTP 下手机的部分能力不可用**。`capture` 拍照、摇一摇的 `DeviceMotionEvent`、PWA 安装都要求 HTTPS（安全上下文）。局域网 `http://` 地址只能演示界面和按钮流程。Cloudflare Pages 和绝大多数云平台默认给 HTTPS，所以线上不受影响。
-2. **演示模式（mock）的数据存在浏览器 localStorage**，换设备/清缓存就没了；切到真后端后数据在服务器数据库里。图片压到 900px 是为了不撑爆 localStorage 的 5MB 配额。
+2. **数据在服务器数据库（PostgreSQL），换设备登录同一账号即可看到**。打卡图片压到 900px 再上传，避免单张图过大拖慢加载。
 
 ## 当前实际部署（2026-11）
 
@@ -339,7 +332,6 @@ VITE_USE_MOCK=false
 
 ```bash
 VITE_API_BASE=https://what2eat-api-production.up.railway.app/api \
-VITE_USE_MOCK=false \
 npx vite build
 ```
 

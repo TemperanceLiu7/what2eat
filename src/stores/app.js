@@ -1,16 +1,13 @@
 import { computed, reactive } from 'vue'
 import * as api from '@/api'
-import { usingMock } from '@/api'
-import { state as mockState } from '@/data/db'
 
 /**
  * 应用级状态。
  *
  * 设计原则：页面只跟这里打交道，不直接碰 `@/data/db`，也不直接调 `@/api`。
- * - mock 模式：读 db.js 的本地数据（线上演示站就是这种）
  * - 真接口模式：调 Django，把结果放进同一个 ui 对象
  *
- * 页面因此不用关心底座是 mock 还是 HTTP，只等 await 就行。
+ * 页面因此只等 await 就行，不关心底下是 HTTP 还是别的实现。
  */
 
 const USER_KEY = 'what2eat:user'
@@ -93,7 +90,7 @@ export const isLoggedIn = computed(() =>
 export const isVerified = computed(() => Boolean(ui.user?.verified))
 
 const displayName = computed(
-  () => ui.user?.name || ui.user?.username || (usingMock ? '同学' : '未登录'),
+  () => ui.user?.name || ui.user?.username || '未登录',
 )
 
 /** 是否处于禁言 / 封禁状态，页面据此禁用发布并提示 */
@@ -121,7 +118,7 @@ function persistUser(user) {
   }
 }
 
-/** 把后端 / mock 返回的用户对象归一化成页面认识的样子 */
+/** 把后端返回的用户对象归一化成页面认识的样子 */
 function normalizeUser(raw) {
   if (!raw) return null
   const studentId = raw.studentId || raw.student_id || ''
@@ -132,7 +129,6 @@ function normalizeUser(raw) {
     name: raw.name || '',
     studentId,
     college: raw.college || '',
-    // 后端有 verified 字段；mock 的 db.state.user 只有 verified 布尔
     verified: Boolean(raw.verified ?? studentId),
     role: raw.role || 'student',
     status,
@@ -142,12 +138,6 @@ function normalizeUser(raw) {
     banUntil: raw.ban_until || raw.banUntil || '',
     reportCount: raw.report_count ?? raw.reportCount ?? 0,
   }
-}
-
-/** mock 模式下，db.js 才是用户状态的源头，启动时对齐一次 */
-if (usingMock) {
-  const m = mockState.user
-  if (m && (m.verified || m.name)) persistUser(normalizeUser(m))
 }
 
 // ---------------------------------------------------------------------------

@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { usingMock } from '@/api'
 import { bindStudent, isVerified, login, register, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import UField from '@/ui/UField.vue'
@@ -84,17 +83,12 @@ function fillDemo() {
   form.value.username = 'admin'
   form.value.password = 'admin123456'
 }
-
-function fillMockDemo() {
-  form.value.username = '20230001'
-  form.value.password = '123456'
-}
 </script>
 
 <template>
   <div class="page login">
     <section class="card panel">
-      <p class="kicker">{{ usingMock ? '演示模式' : '校园账号' }}</p>
+      <p class="kicker">校园账号</p>
       <h1>{{ title }}</h1>
 
       <!-- 登录 / 注册 切换 -->
@@ -138,12 +132,11 @@ function fillMockDemo() {
         <button v-if="step === 'register'" class="link" @click="switchTab('login')">已有账号？去登录</button>
         <button v-else-if="step === 'login'" class="link" @click="switchTab('register')">没有账号？去注册</button>
 
-        <button v-if="usingMock" class="link" @click="fillMockDemo">填入演示账号（20230001 / 123456）</button>
-        <button v-else class="link" @click="fillDemo">填入管理员账号（admin）</button>
+        <button class="link" @click="fillDemo">填入管理员账号（admin）</button>
       </div>
 
-      <p v-if="usingMock" class="hint small">
-        当前是演示模式（数据存在浏览器里）。切到真后端后，这里的账号就是数据库里的真实用户。
+      <p class="hint small">
+        账号由管理员在后台创建；学生用真实学号注册后，需完成学号/姓名/学院核验才能发布内容。
       </p>
     </section>
   </div>

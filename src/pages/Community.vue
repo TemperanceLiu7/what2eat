@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { fmtTime } from '@/data/db'
+import { fmtTime } from '@/utils/format'
 import { loadCheckins } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 

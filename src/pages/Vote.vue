@@ -1,9 +1,9 @@
 ﻿<script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { castVote, createVote, requestReview, simulateVotes, usingMock } from '@/api'
+import { castVote, createVote, requestReview } from '@/api'
 import { isLoggedIn, isMuted, isVerified, loadVotes, mutedUntilText, ui } from '@/stores/app'
-import { fmtTime, votesNeeded, voteStatusText } from '@/data/db'
+import { fmtTime, votesNeeded, voteStatusText } from '@/utils/format'
 import { toast } from '@/composables/useToast'
 import UField from '@/ui/UField.vue'
 import UButton from '@/ui/UButton.vue'
@@ -64,12 +64,6 @@ async function vote(v, option) {
   await loadVotes()
 }
 
-async function simulate(v) {
-  const res = await simulateVotes(v.id, 2)
-  toast(res.message || (res.count ? `模拟 ${res.count} 位同学投了票` : '这个投票已经结束'))
-  await loadVotes()
-}
-
 // 复审状态
 const reviewing = ref(null)
 
@@ -79,7 +73,6 @@ function canReview(v) {
   if (v.isReview || v.reviewOf) return false
   if (v.reviewedBy) return false
   if (!isLoggedIn.value) return false
-  if (usingMock) return true
   return Boolean(v.my_option) || v.creator?.id === ui.user?.id
 }
 
@@ -173,7 +166,6 @@ async function review(v) {
           <div class="vote-actions">
             <UButton size="small" :disabled="v.status !== 'ongoing'" @click="vote(v, 'agree')">去吃</UButton>
             <UButton size="small" plain :disabled="v.status !== 'ongoing'" @click="vote(v, 'disagree')">不去</UButton>
-            <UButton size="small" text v-if="usingMock" :disabled="v.status !== 'ongoing'" @click="simulate(v)">模拟同学</UButton>
             <UButton
               v-if="canReview(v)"
               size="small"

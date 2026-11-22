@@ -1,24 +1,14 @@
 import { ApiError, clearToken, get, post, setToken } from './client'
 import { messageOf } from './errors'
-import * as mock from './mock'
 
 /**
- * 接口契约层。
- * 函数名、入参、返回形状都对着 src/data/db.js 抄，页面以后只要把
- * import 从 '@/data/db' 换成 '@/api'，调用处补个 await 就完事：
+ * 接口契约层：页面只认这里的函数，不直接碰 HTTP。
  *
  *   const dish = await pickRandom('canteen')
  *
- * 切真后端只改环境变量（.env.local）：
+ * 后端地址由构建时的环境变量决定（见 .env.example）：
  *   VITE_API_BASE=https://api.example.com/api
- *   VITE_USE_MOCK=false
  */
-
-// 和 client.js 一样做个 env 兜底，脱离 Vite 环境时不至于在 import 阶段就报错
-const env = import.meta.env || {}
-
-/** 默认走 mock；只有显式写 VITE_USE_MOCK=false 才打真接口 */
-export const usingMock = env.VITE_USE_MOCK !== 'false'
 
 /**
  * 契约里「返回 { ok, message }」的那批接口（核验 / 打卡 / 投票）：
@@ -158,9 +148,11 @@ const http = {
     return Array.isArray(list) ? list : []
   },
 
-  // 「模拟同学投票」是演示版专有的，真接口下没有这个能力
-  async simulateVotes() {
-    return { ok: false, message: '真接口模式下没有「模拟同学投票」', count: 0 }
+  // 菜品列表（首页人气榜用）：先拿一页，再按热度排序
+  async listDishes({ pageSize = 100 } = {}) {
+    const res = await get('/dishes/', { page_size: pageSize })
+    const items = res.data?.items || []
+    return items.map((d) => ({ ...d, heat: d.heat ?? (d.likes || 0) + (d.favorites || 0) }))
   },
 
   async logout() {
@@ -185,10 +177,10 @@ const http = {
 }
 
 // ---------------------------------------------------------------------------
-// 对外导出：签名和 db.js 保持一致，调用方感知不到底下是 mock 还是真接口
+// 对外导出：页面只依赖这些函数名，换实现不影响调用方
 // ---------------------------------------------------------------------------
 
-const impl = usingMock ? mock : http
+const impl = http
 
 export const verifyStudent = (params) => impl.verifyStudent(params)
 export const login = (params) => impl.login(params)
@@ -205,7 +197,7 @@ export const listCheckins = (scope) => impl.listCheckins(scope)
 export const recognizeImage = (image) => impl.recognizeImage(image)
 export const loadPreferences = () => impl.loadPreferences()
 export const listVotes = () => impl.listVotes()
-export const simulateVotes = (voteId, count) => impl.simulateVotes(voteId, count)
+export const listDishes = (params) => impl.listDishes(params)
 export const logout = () => impl.logout()
 export const report = (params) => impl.report(params)
 

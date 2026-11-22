@@ -34,7 +34,6 @@ python manage.py runserver    # http://127.0.0.1:8000
 
 ```dotenv
 VITE_API_BASE=http://127.0.0.1:8000/api
-VITE_USE_MOCK=false
 ```
 
 改完重启 `pnpm dev`。跨域已由 `config/middleware.py` 里自带的最小 CORS 中间件处理
@@ -307,7 +306,7 @@ curl https://你的域名/api/docs           # Swagger 文档
 
 1. **注册不会自动绑定学号**：注册只记账号/密码/姓名/学院，`student_id` 必须走
    `/api/auth/bind-student/` 三重核验后才落库（否则填个学号就能变「已核验」，核验形同虚设）。
-   前端 mock 里注册返回 `verified:false`，行为一致。
+   注册接口只记账号密码，`verified` 一律为 `false`。
 2. **字段别名**：库里是 snake_case，序列化层额外输出 `shopId`/`desc`/`source`/`sourceLabel`/
    `targetCount`/`agree`/`disagree`/`at` 等 camelCase 别名，前端原来读 `db.js` 的模板不用改。
 
