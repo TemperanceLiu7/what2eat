@@ -15,7 +15,6 @@ const active = computed(() => route.path)
         <router-link to="/" class="brand">
           <span class="brand-mark">吃</span>
           <span class="brand-name">今天吃什么</span>
-          <span class="brand-tag">校园版</span>
         </router-link>
 
         <el-menu :default-active="active" mode="horizontal" router :ellipsis="false" class="pc-menu">
@@ -100,15 +99,6 @@ const active = computed(() => route.path)
   font-size: 17px;
   font-weight: 600;
   letter-spacing: 0.01em;
-}
-
-.brand-tag {
-  font-size: 11px;
-  padding: 2px 6px;
-  border: 1px solid var(--brand-line);
-  border-radius: 2px;
-  color: var(--brand);
-  line-height: 1.4;
 }
 
 .pc-menu {
