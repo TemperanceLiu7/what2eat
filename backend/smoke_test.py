@@ -70,15 +70,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="今天吃什么 · 后端联调冒烟")
     parser.add_argument("--base", default=DEFAULT_BASE, help=f"API 前缀，默认 {DEFAULT_BASE}")
     parser.add_argument("--keep", action="store_true", help="保留本次创建的数据（默认也保留，只提示）")
+    parser.add_argument(
+        "--student-id",
+        default="",
+        help="用于核验测试的学号（要没被绑定过，见 backend/data/students.csv）",
+    )
+    parser.add_argument("--student-name", default="", help="该学号对应的姓名")
+    parser.add_argument("--college", default="计算机学院", help="学院，默认计算机学院")
     args = parser.parse_args()
     base = args.base
 
     suffix = str(int(time.time()))[-6:]
     username = f"smoke_{suffix}"
-    # 只剩一条演示学籍（真实名单由 import_students 导入）；被绑掉时提示重跑 seed --reset
-    roster = [
-        ("20230001", "张同学", "计算机学院"),
-    ]
+    # 项目不再内置假学籍，核验用的学号必须显式传（见 backend/data/students.csv）
+    student_id = (args.student_id or "").strip()
+    student_name = (args.student_name or "").strip()
 
     print(f"→ 目标：{base}\n")
 
@@ -111,11 +117,19 @@ def main() -> int:
 
     # 3. 三重核验
     print("\n3) 学号三重核验")
+    if not student_id or not student_name:
+        print(
+            "   跳过：需要一条未绑定的真实学籍\n"
+            "   python smoke_test.py --student-id 2024141460017 --student-name 金智超\n"
+            "   （名单见 backend/data/students.csv；后面的写操作测试都依赖已核验身份）"
+        )
+        return 2
+
     status, body = call(
         "POST",
         "/auth/bind-student/",
         base,
-        {"student_id": roster[0][0], "name": roster[0][1], "college": "外国语学院"},
+        {"student_id": student_id, "name": student_name, "college": "火星学院"},
         token,
     )
     check(
@@ -124,25 +138,19 @@ def main() -> int:
         f"status={status} {body}",
     )
 
-    bound = False
-    for student_id, name, college in roster:
-        status, body = call(
-            "POST",
-            "/auth/bind-student/",
-            base,
-            {"student_id": student_id, "name": name, "college": college},
-            token,
-        )
-        if status == 200 and (body.get("data") or {}).get("verified") is True:
-            bound = True
-            print(f"     命中可用学籍：{student_id} {name} {college}")
-            break
+    status, body = call(
+        "POST",
+        "/auth/bind-student/",
+        base,
+        {"student_id": student_id, "name": student_name, "college": args.college},
+        token,
+    )
+    bound = status == 200 and (body.get("data") or {}).get("verified") is True
     check("正确三重 → 200 已核验", bound, f"status={status} {body}")
-
-    if not bound:
-        print(
-            "\n演示学籍 20230001 已被绑定（重复跑会这样）。先执行 `python manage.py seed --reset` 再跑本脚本。"
-        )
+    if bound:
+        print(f"     已核验：{student_id} {student_name} {args.college}")
+    else:
+        print("\n核验失败：学号可能已被别的账号绑定，或不在学籍表里（先跑 import_students）。")
         return 1
 
     # 4. 打卡

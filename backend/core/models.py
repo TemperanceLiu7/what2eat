@@ -10,7 +10,7 @@
 - 学号已写入即视为「已核验」：``User.is_verified`` 是派生属性，不加额外字段。
 - ``ban_until`` 只表示禁言/封禁的到期时间，过期后 ``is_muted`` / ``is_banned``
   自动变 False（不需要定时任务去刷状态）。
-- ``seed`` 里的演示学籍是「占位账号」（不可登录、无可用密码），
+- ``import_students`` 导入的学籍是「占位账号」（不可登录、无可用密码），
   真实账号通过 ``/api/auth/bind-student/`` 三重核验后占用该学号，占位行随即删除。
 """
 from __future__ import annotations

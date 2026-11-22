@@ -6,8 +6,8 @@
     python manage.py migrate --no-input && python manage.py bootstrap && gunicorn ...
 
 做的事：
-1. 调 ``seed``：6 个档口 / 16 道菜 / 1 条演示学籍（按名字 upsert，重复执行不产生脏数据）
-   并清掉历史遗留的假学籍（李同学 20230002 / 王同学 20230003）
+1. 调 ``seed``：6 个档口 / 16 道菜（按名字 upsert，重复执行不产生脏数据）
+   并清掉历史遗留的假学籍（张同学 20230001 / 李同学 20230002 / 王同学 20230003）
 2. 调 ``import_students`` 导入 ``data/students.csv``：真实班级学籍白名单
    （seed 里那 3 条是演示用的占位账号，真实同学注册要靠这一步）
 3. 按环境变量建后台账号（未设置 ``ADMIN_PASSWORD`` 就跳过，避免线上出现默认弱口令）
@@ -104,10 +104,10 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------
     def _prune_demo_roster(self) -> None:
-        """清掉已经不在 ROSTER 里的演示学籍占位账号。
+        """清掉历史遗留的假学籍占位账号（2023000x 这一批）。
 
-        只动 ``roster_2023000x`` 这种演示区间，真实学籍（roster_2024141xxxxxx）不受影响；
-        已经被真人账号绑定的学号也不会留下占位行，所以这里只删无用占位。
+        真实学籍（``roster_2024141xxxxxx``）不受影响；已经被真人账号绑定的学号
+        不会留下占位行，所以这里只删无用占位。
         """
         from core.management.commands.seed import ROSTER
 

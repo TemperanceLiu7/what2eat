@@ -3,7 +3,7 @@
 内容（与前端 ``src/data/db.js`` 的演示数据一致，方便前后端对照）：
 - 6 个档口（3 食堂 + 1 饭店 + 1 外卖 + 1 夜市）
 - 16 个菜品
-- 1 条演示学籍（真实名单由 ``import_students`` 从 ``data/students.csv`` 导入）
+- 学籍不在这里导入：真实名单由 ``import_students`` 从 ``data/students.csv`` 导入
 
 用法::
 
@@ -69,18 +69,16 @@ DISHES: list[dict] = [
 ]
 
 # 学籍名单：学号 + 姓名 + 学院，三重核验的数据源
-# 只保留一条演示学籍：真实班级名单走 data/students.csv 导入，
-# 这里留一条是为了离线演示 / 冒烟脚本 / 后台手工验证核验流程。
-ROSTER: list[dict] = [
-    {"student_id": "20230001", "name": "张同学", "college": "计算机学院"},
-]
+# 不内置任何假学籍：学籍只有一条来源——``data/students.csv``（``import_students`` 导入）。
+# 想临时造测试学号，请用 ``import_students`` 或直接在后台建。
+ROSTER: list[dict] = []
 
 DEMO_ADMIN_USERNAME = "admin"
 DEMO_ADMIN_PASSWORD = os.environ.get("DEMO_ADMIN_PASSWORD", "admin123456")
 
 
 class Command(BaseCommand):
-    help = "导入演示数据：6 个档口 + 16 个菜品 + 1 条演示学籍"
+    help = "导入演示数据：6 个档口 + 16 个菜品（学籍由 import_students 负责）"
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -110,11 +108,11 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("演示数据导入完成"))
         self.stdout.write(f"  档口   {Shop.objects.count():>3} 家（本次新增 {shop_created}）")
         self.stdout.write(f"  菜品   {Dish.objects.count():>3} 道（新增 {dish_created}，更新 {dish_updated}）")
-        self.stdout.write(f"  学籍   {len(ROSTER)} 条（本次新增 {roster_created}）")
+        self.stdout.write(f"  学籍   {len(ROSTER)} 条（本次新增 {roster_created}；真实名单见 import_students）")
         self.stdout.write("")
         self.stdout.write("试用流程：")
         self.stdout.write("  1) POST /api/auth/register/  注册一个账号")
-        self.stdout.write("  2) POST /api/auth/bind-student/  student_id=20230001 name=张同学 college=计算机学院")
+        self.stdout.write("  2) 先导入学籍：python manage.py import_students data/students.csv")
         self.stdout.write("  3) GET  /api/dishes/random/?source=canteen")
         self.stdout.write("  4) POST /api/checkins/  →  POST /api/votes/  →  POST /api/votes/1/cast/")
 
