@@ -134,7 +134,7 @@ function resetAll() {
         <UButton type="primary" block @click="doVerify">提交核验</UButton>
       </div>
 
-      <button class="demo-fill" @click="fillDemo">
+      <button v-if="usingMock" class="demo-fill" @click="fillDemo">
         没有学籍数据？点这里填入演示账号（{{ DEMO_STUDENT.studentId }} / {{ DEMO_STUDENT.name }} /
         {{ DEMO_STUDENT.college }}）
       </button>
