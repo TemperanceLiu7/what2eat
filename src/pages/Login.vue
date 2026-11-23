@@ -54,7 +54,21 @@ async function submit() {
         college: form.value.college.trim(),
         student_id: form.value.studentId.trim(),
       })
-      if (!res.ok) return toast(res.message)
+      if (!res.ok) {
+        // 账号已存在：多半是刚才点过「注册」其实成功了（响应丢包时很容易误判），
+        // 直接帮你切到登录页并填好账号，省得反复试。
+        if (/注册/.test(String(res.message || ''))) {
+          tab.value = 'login'
+          step.value = 'login'
+          toast('这个账号已注册，已帮你切到登录，直接输密码即可')
+          return
+        }
+        if (res.code === 'NETWORK' || res.code === 'TIMEOUT') {
+          toast('连不上后端（免费实例可能正在冷启动）。如果你刚才点过注册，先去登录试试，别重复注册')
+          return
+        }
+        return toast(res.message)
+      }
       toast('注册成功，接着完成学号核验')
       step.value = 'verify'
       return
@@ -69,6 +83,15 @@ async function submit() {
     if (!res.ok) return toast(res.message)
     toast(res.message || '核验通过')
     router.replace(redirect.value)
+  } catch (err) {
+    // 不该发生：接口层已经把错误包成 {ok:false}。真出现说明是本地异常，
+    // 把原始信息打出来，别再用「操作失败」糊弄人。
+    console.error('[login] 未预期的异常', err)
+    toast(
+      err?.message
+        ? `出错了：${err.message}`
+        : '出错了：页面脚本异常，按 F12 看 Console',
+    )
   } finally {
     busy.value = false
   }

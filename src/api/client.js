@@ -126,6 +126,14 @@ async function request(path, options = {}) {
         // 代理挂了会返回 HTML，这时不能指望能解析
         throw new ApiError(ERROR_MESSAGES.BAD_RESPONSE, { status: res.status, code: 'BAD_RESPONSE' })
       }
+    } else if (res.status >= 200 && res.status < 300) {
+      // 2xx 却没有响应体：多半是连接被中途截断（dev server 的 broken pipe），
+      // 不能当成成功，否则页面会拿着空数据继续跑。
+      console.error(`[api] ${method} ${path} 返回 ${res.status} 但响应体为空`)
+      throw new ApiError(
+        '服务器返回了空响应，连接可能被中断了，请再试一次',
+        { status: res.status, code: 'EMPTY_RESPONSE' },
+      )
     }
 
     const env = normalize(payload, res.status)
@@ -133,6 +141,9 @@ async function request(path, options = {}) {
     // 状态码和业务 ok 任一说失败就算失败，宁可多报错也不要假装成功
     if (!res.ok || !env.ok) {
       const code = env.code || codeOfStatus(res.status)
+      if (code === 'UNKNOWN' || !env.message) {
+        console.error(`[api] ${method} ${path} 失败 status=${res.status}`, payload)
+      }
       throw new ApiError(env.message || ERROR_MESSAGES[code] || ERROR_MESSAGES.UNKNOWN, {
         status: res.status,
         code,
