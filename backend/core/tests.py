@@ -422,6 +422,18 @@ class ReportAndPaginationTests(BaseApiTest):
         self.assertEqual(page2["page"], 2)
         self.assertEqual(len(page2["items"]), 5)
 
+    def test_cors_headers_on_real_request(self):
+        """普通请求（不只是预检）也必须带回 Access-Control-Allow-Origin。
+
+        线上曾经出过「预检 200 有头、真实请求没有头」的情况，浏览器会直接拦掉响应，
+        前端只看到一个泛泛的网络错误，很难查。
+        """
+        origin = "https://what2eat-campus.netlify.app"
+        response = APIClient().get(DISHES, HTTP_ORIGIN=origin)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Access-Control-Allow-Origin"], origin)
+        self.assertIn("Origin", response.headers.get("Vary", ""))
+
     def test_cors_preflight(self):
         response = APIClient().options(
             RANDOM,

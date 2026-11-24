@@ -14,8 +14,27 @@ const DEFAULT_TIMEOUT = 20 * 1000
 // 取一层 env 兜底：正常在 Vite 里跑一定有值，脱离 Vite（比如单测）时也不会在 import 阶段炸掉
 const env = import.meta.env || {}
 
-/** 真后端地址；没配就走同源 /api（vite 代理或 nginx 转发到 Django） */
-const BASE_URL = String(env.VITE_API_BASE || '/api').replace(/\/+$/, '')
+/** 后端地址；优先级：构建变量 → 本机后端 → 线上后端 */
+const PROD_API_FALLBACK = 'https://what2eat-api-production.up.railway.app/api'
+const DEV_API_FALLBACK = 'http://127.0.0.1:8000/api'
+
+function resolveBaseUrl() {
+  const fromEnv = String(env.VITE_API_BASE || '').replace(/\/+$/, '')
+  if (fromEnv) return fromEnv
+
+  // 没配 VITE_API_BASE 时按环境给个合理默认值，别让整站直接不可用：
+  // 本机跑 pnpm dev → 打本地 Django；公网部署（Netlify 漏配变量很常见）→ 打线上后端
+  const host = typeof location !== 'undefined' ? location.hostname : ''
+  const isLocal = !host || host === 'localhost' || host === '127.0.0.1'
+  const fallback = isLocal ? DEV_API_FALLBACK : PROD_API_FALLBACK
+  console.warn(
+    `[api] 没有配置 VITE_API_BASE，已自动使用 ${fallback}。` +
+      '要改地址请设置这个环境变量后重新构建。',
+  )
+  return fallback
+}
+
+const BASE_URL = resolveBaseUrl()
 
 /** 统一错误类型：status / code / message 三件套，够页面做提示和分支了 */
 export class ApiError extends Error {
