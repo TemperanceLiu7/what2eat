@@ -36,7 +36,10 @@ function switchTab(next) {
 }
 
 async function submit() {
-  if (busy.value) return
+  if (busy.value) {
+    toast('正在处理上一步，请稍等一下')
+    return
+  }
   busy.value = true
   try {
     if (step.value === 'login') {
@@ -120,14 +123,23 @@ function fillDemo() {
         <button class="chip" :class="{ active: tab === 'register' }" @click="switchTab('register')">注册</button>
       </div>
 
-      <p v-if="step === 'verify'" class="hint">
+      <template v-if="step === 'verify' && isVerified">
+        <p class="hint">
+          你已经完成学号核验（学号 {{ ui.user?.studentId }}），可以直接去个人板块了。
+        </p>
+        <UButton type="primary" block @click="router.replace('/personal')">
+          去个人板块
+        </UButton>
+      </template>
+
+      <p v-else-if="step === 'verify'" class="hint">
         为了挡住商家打广告，发布内容前必须核验学号、姓名、学院三项与学籍数据一致。
         你现在登录的是
         <b>{{ ui.user?.username || '—' }}</b>
         ，核验通过后才能发打卡、发起投票。
       </p>
 
-      <div class="fields">
+      <div v-if="!(step === 'verify' && isVerified)" class="fields">
         <template v-if="step === 'login'">
           <UField v-model="form.username" placeholder="账号" />
           <UField v-model="form.password" placeholder="密码" />
@@ -147,7 +159,13 @@ function fillDemo() {
         </template>
       </div>
 
-      <UButton type="primary" block :loading="busy" @click="submit">
+      <UButton
+        v-if="!(step === 'verify' && isVerified)"
+        type="primary"
+        block
+        :loading="busy"
+        @click="submit"
+      >
         {{ step === 'login' ? '登录' : step === 'register' ? '注册' : '提交核验' }}
       </UButton>
 
