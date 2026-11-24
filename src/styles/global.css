@@ -93,26 +93,26 @@
 }
 
 /* ---------- 手写 / 圆体字体（已核验 CDN，失败回退系统圆体） ---------- */
+/* 字体自托管：public/fonts/ 下是 GB2312 子集（6763 常用字）压成的 woff2，
+   合计约 3.7MB，不再依赖外部 CDN（原来那个 CDN 会 503，控制台全是红字）。
+   font-display: swap 保证字体没下载完时先用系统字体渲染，不挡内容。 */
 @font-face {
   font-family: 'ChillRoundF';
-  src: url('https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/chill-round/chillroundfregular.otf')
-    format('opentype');
+  src: url('/fonts/chillroundf-regular.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'ChillRoundF';
-  src: url('https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/chill-round/chillroundfbold.otf')
-    format('opentype');
+  src: url('/fonts/chillroundf-bold.woff2') format('woff2');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'LXGW Marker Gothic';
-  src: url('https://lf-flow-web-cdn.doubao.com/obj/flow-doubao/doubao/infinite-canvas/fonts/v1/lxgw-marker-gothic/lxgwmarkergothic.ttf')
-    format('truetype');
+  src: url('/fonts/lxgw-marker.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;
   font-display: swap;

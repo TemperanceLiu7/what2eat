@@ -123,9 +123,28 @@ async function request(path, options = {}) {
       try {
         payload = JSON.parse(text)
       } catch {
-        // 代理挂了会返回 HTML，这时不能指望能解析
-        throw new ApiError(ERROR_MESSAGES.BAD_RESPONSE, { status: res.status, code: 'BAD_RESPONSE' })
+        // 期望 JSON 却拿到 HTML：几乎一定是请求打到了静态托管（Netlify/Pages 的 SPA 回退），
+        // 也就是构建时没配 VITE_API_BASE。
+        console.error(
+          `[api] ${method} ${path} 返回 ${res.status} 但不是 JSON（拿到了 HTML）。` +
+            '说明请求打到了前端自己的域名，构建时没有配置 VITE_API_BASE',
+        )
+        throw new ApiError(
+          '接口返回的是网页而不是数据：前端没有配置后端地址（VITE_API_BASE）',
+          { status: res.status, code: 'NO_API_BASE' },
+        )
       }
+    } else if ((res.status === 404 || res.status === 405) && !text) {
+      // 静态托管（Netlify / Pages）收到 POST 会回 405，说明构建时没配 VITE_API_BASE，
+      // 请求打到了前端自己身上。
+      console.error(
+        `[api] ${method} ${path} 返回 ${res.status}：请求打到了前端自己的域名。` +
+          '构建时没有配置 VITE_API_BASE（见 netlify.toml / .env.example）',
+      )
+      throw new ApiError(
+        '前端没有配置后端地址（VITE_API_BASE），请求发到了页面自己身上',
+        { status: res.status, code: 'NO_API_BASE' },
+      )
     } else if (res.status >= 200 && res.status < 300) {
       // 2xx 却没有响应体：多半是连接被中途截断（dev server 的 broken pipe），
       // 不能当成成功，否则页面会拿着空数据继续跑。

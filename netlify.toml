@@ -1,0 +1,15 @@
+# Netlify 构建配置：保证每次自动构建都带上后端地址
+# 没有这个文件时，Netlify 构建出来的前端会把 /api 当成同域路径，POST 到静态站会返回 405。
+[build]
+  command = "pnpm build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  VITE_API_BASE = "https://what2eat-api-production.up.railway.app/api"
+
+# SPA 回退：/personal、/checkin 这种深层链接刷新也能打开
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
