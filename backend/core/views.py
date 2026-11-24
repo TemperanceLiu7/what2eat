@@ -1226,6 +1226,8 @@ class HealthView(APIView):
                 "database": "up",
                 "dishes": Dish.objects.count(),
                 "shops": Shop.objects.count(),
+                # 学籍条数：为 0 说明 import_students 没跑过，线上任何真实学号都核验不过
+                "students": User.objects.filter(username__startswith="roster_").count(),
             },
             "ok",
         )

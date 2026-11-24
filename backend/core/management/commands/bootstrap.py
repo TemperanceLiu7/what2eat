@@ -27,8 +27,21 @@ from django.core.management.base import BaseCommand
 
 from core.models import User
 
-# 真实学籍表（学号,姓名,班级,学院）；文件不在就跳过，不影响部署
-STUDENTS_CSV = Path(settings.BASE_DIR) / "data" / "students.csv"
+# 真实学籍表（学号,姓名,班级,学院）；文件不在就跳过，不影响部署。
+# 容器里的工作目录不一定是 backend/，这里按几个候选位置找。
+CSV_CANDIDATES = (
+    Path(settings.BASE_DIR) / "data" / "students.csv",
+    Path(settings.BASE_DIR).parent / "backend" / "data" / "students.csv",
+    Path.cwd() / "data" / "students.csv",
+    Path.cwd() / "backend" / "data" / "students.csv",
+)
+
+
+def _find_students_csv() -> Path | None:
+    for candidate in CSV_CANDIDATES:
+        if candidate.exists():
+            return candidate
+    return None
 
 
 class Command(BaseCommand):
@@ -130,18 +143,26 @@ class Command(BaseCommand):
             return
 
         self.stdout.write(self.style.MIGRATE_HEADING("[2/3] 导入真实学籍"))
-        if not STUDENTS_CSV.exists():
+        csv_path = _find_students_csv()
+        if csv_path is None:
             self.stdout.write(
-                self.style.WARNING(f"  没找到 {STUDENTS_CSV}，跳过（演示数据仍可用）")
+                self.style.WARNING(
+                    "  没找到 students.csv，跳过（线上真实学号会核验不过）。"
+                    f"找过这些位置：{', '.join(str(p) for p in CSV_CANDIDATES)}"
+                )
             )
             return
+        self.stdout.write(f"  使用 {csv_path}")
 
         try:
             call_command(
                 "import_students",
-                str(STUDENTS_CSV),
+                str(csv_path),
                 stdout=self.stdout,
                 stderr=self.stderr,
             )
         except Exception as exc:  # 学籍导入失败不该拖垮整个启动流程
             self.stdout.write(self.style.ERROR(f"  学籍导入失败：{exc}"))
+
+        total = User.objects.filter(username__startswith="roster_").count()
+        self.stdout.write(f"  当前库中学籍 {total} 条")
