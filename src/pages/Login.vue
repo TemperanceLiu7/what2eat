@@ -114,7 +114,6 @@ function fillDemo() {
 <template>
   <div class="page login">
     <section class="card panel">
-      <p class="kicker">校园账号</p>
       <h1>{{ title }}</h1>
 
       <!-- 登录 / 注册 切换 -->
@@ -193,16 +192,6 @@ function fillDemo() {
 .panel {
   width: min(420px, 100%);
   padding: 28px;
-}
-
-.kicker {
-  display: inline-flex;
-  font-family: var(--font-hand);
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  color: var(--brand);
-  font-weight: 700;
-  margin-bottom: 8px;
 }
 
 h1 {

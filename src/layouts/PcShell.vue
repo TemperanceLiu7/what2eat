@@ -41,9 +41,7 @@ const active = computed(() => route.path)
       <router-view />
     </main>
 
-    <footer class="pc-footer">
-      课程设计演示 · 同一网址自动适配电脑与手机 · 数据实时同步到服务器，同学之间可以互相看到
-    </footer>
+    <footer class="pc-footer">三餐有味&nbsp;，食来运转</footer>
   </div>
 </template>
 
