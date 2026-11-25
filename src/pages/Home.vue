@@ -19,7 +19,7 @@ const drawSeq = ref(0)
 
 // 各主题横幅贴纸（右上角 / 左下角）与抽签彩带配色
 const STICKERS = {
-  latte: { top: '☕', bottom: '🍰' },
+  latte: { top: '☕\uFE0F', bottom: '🍰' },
   lemon: { top: '🍋', bottom: '🥤' },
   peach: { top: '🍑', bottom: '🍨' },
 }
@@ -168,12 +168,13 @@ async function enableShake() {
   <div class="page home">
     <!-- 手帐主卡：米白波点纸框 + 棕纸内页 + 胶带枝叶 + 贴纸 -->
     <section class="promo-banner">
+      <!-- 贴纸贴在纸张外框角上，不压正文 -->
+      <span class="sticker sticker-cup" aria-hidden="true">{{ stickerTop }}</span>
+      <span class="sticker sticker-cake" aria-hidden="true">{{ stickerBottom }}</span>
       <div class="dotted-frame">
         <div class="frame-body">
           <span class="tape-sprig tape-top" aria-hidden="true"></span>
           <span class="tape-sprig tape-bottom" aria-hidden="true"></span>
-          <span class="sticker sticker-cup" aria-hidden="true">{{ stickerTop }}</span>
-          <span class="sticker sticker-cake" aria-hidden="true">{{ stickerBottom }}</span>
           <div class="banner-copy">
             <div class="banner-tag"><span class="tag-flash">⚡</span> 校园专属 · 每日精选</div>
             <h1>今天吃<span>什么</span>？</h1>
@@ -332,6 +333,7 @@ async function enableShake() {
 
 /* ---------- 手帐主卡（波点纸框 + 棕纸内页） ---------- */
 .promo-banner {
+  position: relative;
   margin-bottom: 18px;
 }
 
@@ -356,18 +358,25 @@ async function enableShake() {
   right: 26px;
 }
 
+/* 贴纸：右上角贴纸面留白，左下角压在纸框边，对角呼应且都不压正文 */
+.sticker {
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+}
+
 .sticker-cup {
   position: absolute;
   top: 18px;
-  right: 28px;
-  font-size: 34px;
+  right: 26px;
+  z-index: 2;
+  font-size: 32px;
   transform: rotate(8deg);
 }
 
 .sticker-cake {
   position: absolute;
-  bottom: 20px;
-  left: 24px;
+  bottom: -9px;
+  left: 16px;
+  z-index: 2;
   font-size: 30px;
   transform: rotate(-7deg);
 }
@@ -802,8 +811,8 @@ async function enableShake() {
   .banner-copy > p { font-size: 13px; }
   .banner-points { margin-top: 14px; gap: 6px 12px; }
   .banner-points span { font-size: 11px; }
-  .sticker-cup { font-size: 26px; right: 16px; }
-  .sticker-cake { font-size: 24px; left: 14px; }
+  .sticker-cup { font-size: 26px; top: 14px; right: 12px; }
+  .sticker-cake { font-size: 24px; bottom: -8px; left: 8px; }
   .confetti { display: none; }
   .category-nav { padding: 14px 4px; gap: 0; }
   .category-icon { width: 46px; height: 46px; font-size: 22px; border-radius: 14px; }

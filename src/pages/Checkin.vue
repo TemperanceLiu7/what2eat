@@ -108,7 +108,6 @@ async function submit() {
     <section class="card compose">
       <div class="section-head">
         <h2>记录今天这一口</h2>
-        <span class="sub">文字 + 图片</span>
       </div>
 
       <div class="upload-row">

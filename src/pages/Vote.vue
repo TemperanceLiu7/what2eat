@@ -93,7 +93,7 @@ async function review(v) {
     <section class="intro">
       <h1>吃不吃？让大家投</h1>
       <p class="intro-sub">
-        设置目标人数，<b>同意票过半</b>就判定「去吃」。犹豫不决的时候，把决定权交出去。
+        设置目标人数，<b>同意票过半</b>就判定「去吃」。
       </p>
     </section>
 

@@ -27,19 +27,16 @@ const entries = [
   {
     to: '/draw',
     title: '摇一摇',
-    desc: '不知道吃什么？随机一个',
     tone: 'brand',
   },
   {
     to: '/eat',
     title: '今天吃了啥',
-    desc: '拍照识别，记一笔口味',
     tone: 'warm',
   },
   {
     to: '/me',
     title: '我的收藏',
-    desc: '常吃的都在这里',
     tone: 'soft',
   },
 ]
@@ -48,16 +45,14 @@ const entries = [
 <template>
   <div class="page personal">
     <section class="head">
-      <p class="kicker">个人板块</p>
       <h1>{{ isLoggedIn ? (ui.user?.name || ui.user?.username || '同学') + '，吃点什么？' : '吃点什么？' }}</h1>
-      <p class="sub">口味、记录与收藏。不加入社区也可以正常使用。</p>
     </section>
 
     <!-- 未登录提示 -->
     <section v-if="!isLoggedIn" class="card notice">
       <div>
         <strong>还没登录</strong>
-        <p>摇一摇不需要登录；记录「今天吃了啥」和攒口味偏好需要账号（并完成学号核验）。</p>
+        <p>摇一摇不需要登录；打卡、投票、收藏需要登录并核验学号。</p>
       </div>
       <router-link to="/login" class="inline-btn">去登录 →</router-link>
     </section>
@@ -73,7 +68,6 @@ const entries = [
       >
         <span class="entry-body">
           <span class="entry-title">{{ e.title }}</span>
-          <span class="entry-desc">{{ e.desc }}</span>
         </span>
         <span class="entry-arrow">→</span>
       </router-link>

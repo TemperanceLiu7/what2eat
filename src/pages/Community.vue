@@ -23,13 +23,11 @@ const entries = [
   {
     to: '/checkin',
     title: '打卡广场',
-    desc: '看看同学们今天吃什么',
     tone: 'brand',
   },
   {
     to: '/vote',
     title: '投票广场',
-    desc: '吃不吃？让大家投',
     tone: 'warm',
   },
 ]
@@ -38,16 +36,14 @@ const entries = [
 <template>
   <div class="page community">
     <section class="head">
-      <p class="kicker">社区板块</p>
       <h1>看看大家都在吃什么</h1>
-      <p class="sub">只展示公开打卡；你自己的私密记录只在「个人」里，这里看不到。</p>
+      <p class="sub">只展示公开打卡</p>
     </section>
 
     <section class="entries">
       <router-link v-for="e in entries" :key="e.to" :to="e.to" class="entry card" :class="e.tone">
         <span class="entry-body">
           <span class="entry-title">{{ e.title }}</span>
-          <span class="entry-desc">{{ e.desc }}</span>
         </span>
         <span class="entry-arrow">→</span>
       </router-link>

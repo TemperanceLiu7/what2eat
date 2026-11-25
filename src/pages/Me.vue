@@ -85,7 +85,6 @@ async function doLogout() {
     <section class="card theme-card">
       <div class="section-head">
         <h2>界面主题</h2>
-        <span class="sub">配色与贴纸随心换</span>
       </div>
       <ThemeSwitcher />
     </section>
@@ -94,9 +93,8 @@ async function doLogout() {
     <section v-if="!isLoggedIn" class="card verify">
       <div class="section-head">
         <h2>还没有登录</h2>
-        <span class="sub">登录后才能核验</span>
       </div>
-      <p class="muted">随机推荐不需要登录，但发打卡、发起投票、收藏都需要一个校园账号，且必须完成学号核验。</p>
+      <p class="muted">随机推荐不需要登录；发打卡、发起投票、收藏需要登录并完成学号核验。</p>
       <UButton type="primary" block @click="router.push({ path: '/login', query: { redirect: '/me' } })">
         去登录 / 注册
       </UButton>
@@ -105,11 +103,9 @@ async function doLogout() {
     <section v-else-if="!isVerified" class="card verify">
       <div class="section-head">
         <h2>学生身份核验</h2>
-        <span class="sub">发布内容的前置条件</span>
       </div>
       <p class="muted">
-        学号、姓名、学院三项与学校学籍数据一致才能绑定。商家拿不到在读学生的学号，所以进不来——
-        这是这个平台和普通美食应用最大的区别。
+        学号、姓名、学院三项与学籍数据一致才能绑定。商家拿不到在读学生的学号，所以进不来。
       </p>
 
       <div class="verify-form">
@@ -133,7 +129,7 @@ async function doLogout() {
       <p v-else-if="ui.user?.reportCount" class="muted-warn soft">
         累计被举报 {{ ui.user.reportCount }} 次，请注意发布内容。
       </p>
-      <p class="muted">一个学号只能绑定一个账号，发布打卡与投票时后端会再次校验绑定状态。</p>
+      <p class="muted">一个学号只能绑定一个账号。</p>
     </section>
 
     <!-- 数据统计 -->
@@ -188,9 +184,6 @@ async function doLogout() {
 
     <section class="block">
       <button v-if="isLoggedIn" class="reset" @click="doLogout">退出登录</button>
-      <p class="muted reset-tip">
-        数据保存在服务器数据库，换设备登录同一账号即可看到。
-      </p>
     </section>
   </div>
 </template>
@@ -394,12 +387,6 @@ async function doLogout() {
 .reset:hover {
   color: var(--brand);
   border-color: var(--brand-line);
-}
-
-.reset-tip {
-  margin-top: 10px;
-  text-align: center;
-  font-size: 12px;
 }
 
 @media (max-width: 820px) {

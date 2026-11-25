@@ -115,9 +115,7 @@ async function submit() {
 <template>
   <div class="page eat">
     <section class="head">
-      <p class="kicker">个人板块</p>
       <h1>今天吃了啥</h1>
-      <p class="sub">拍照或选图，自动识别菜品，记录会计入你的口味偏好。</p>
     </section>
 
     <section class="card panel">
@@ -131,7 +129,6 @@ async function submit() {
             <circle cx="12" cy="12.8" r="3.2" />
           </svg>
           <span class="text">拍照 / 选图</span>
-          <span class="hint">支持直接调用后置摄像头</span>
         </span>
       </label>
 
@@ -173,7 +170,7 @@ async function submit() {
         </div>
       </div>
       <p class="scope-tip">
-        私密记录不会出现在社区、也不会被别人举报，但<strong>一样计入你的口味偏好</strong>和随机推荐的去重。
+        私密记录不会出现在社区，但<strong>一样计入你的口味偏好</strong>。
       </p>
 
       <div class="foot">

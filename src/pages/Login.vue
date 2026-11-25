@@ -123,19 +123,14 @@ function fillDemo() {
       </div>
 
       <template v-if="step === 'verify' && isVerified">
-        <p class="hint">
-          你已经完成学号核验（学号 {{ ui.user?.studentId }}），可以直接去个人板块了。
-        </p>
+        <p class="hint">学号 {{ ui.user?.studentId }} 已核验完成，可以直接去个人板块。</p>
         <UButton type="primary" block @click="router.replace('/personal')">
           去个人板块
         </UButton>
       </template>
 
       <p v-else-if="step === 'verify'" class="hint">
-        为了挡住商家打广告，发布内容前必须核验学号、姓名、学院三项与学籍数据一致。
-        你现在登录的是
-        <b>{{ ui.user?.username || '—' }}</b>
-        ，核验通过后才能发打卡、发起投票。
+        核验学号、姓名、学院与学籍一致后即可发布内容。当前账号：<b>{{ ui.user?.username || '—' }}</b>
       </p>
 
       <div v-if="!(step === 'verify' && isVerified)" class="fields">
