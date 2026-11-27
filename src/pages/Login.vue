@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { bindStudent, isVerified, login, register, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
@@ -15,6 +15,8 @@ const tab = ref('login')
 const busy = ref(false)
 // 密码默认不可见，点右侧眼睛切换
 const showPassword = ref(false)
+// 注册时账号名撞车：留在注册页，给「换个名字 / 直接去登录」两个选择
+const dupAccount = ref(false)
 
 const form = ref({
   username: '',
@@ -35,7 +37,16 @@ function switchTab(next) {
   tab.value = next
   step.value = next
   busy.value = false
+  dupAccount.value = false
 }
+
+// 用户开始改账号名就把提示收起来
+watch(
+  () => form.value.username,
+  () => {
+    dupAccount.value = false
+  },
+)
 
 async function submit() {
   if (busy.value) {
@@ -61,9 +72,8 @@ async function submit() {
         // 账号已存在：多半是刚才点过「注册」其实成功了（响应丢包时很容易误判），
         // 直接帮你切到登录页并填好账号，省得反复试。
         if (/注册/.test(String(res.message || ''))) {
-          tab.value = 'login'
-          step.value = 'login'
-          toast('这个账号已注册，已帮你切到登录，直接输密码即可')
+          dupAccount.value = true
+          toast('该账号已注册，换个账号名试试或者直接登录')
           return
         }
         if (res.code === 'NETWORK' || res.code === 'TIMEOUT') {
@@ -207,6 +217,8 @@ function fillDemo() {
         {{ step === 'login' ? '登录' : step === 'register' ? '注册' : '提交核验' }}
       </UButton>
 
+      <p v-if="dupAccount" class="dup-hint">这个账号名已经有人用了，换一个试试</p>
+
       <div class="foot">
         <button v-if="step === 'register'" class="link" @click="switchTab('login')">已有账号？去登录</button>
         <button v-else-if="step === 'login'" class="link" @click="switchTab('register')">没有账号？去注册</button>
@@ -230,6 +242,17 @@ function fillDemo() {
 h1 {
   font-size: 24px;
   margin-bottom: 16px;
+}
+
+/* 账号名撞车的提示：淡黄底，不打断操作 */
+.dup-hint {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fdf7ec;
+  color: #8a6a2f;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 /* 密码右侧的眼睛按钮：贴边、无底、只留图标 */
