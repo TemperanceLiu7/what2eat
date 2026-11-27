@@ -27,7 +27,7 @@ const canSubmit = computed(
 
 onMounted(() => {
   if (!isLoggedIn.value) {
-    toast('先登录才能记录自己吃了什么')
+    toast('请先登录')
   }
 })
 
@@ -63,14 +63,14 @@ async function runRecognize() {
     recognizeNote.value = res.note || ''
     if (candidates.value.length) {
       dishName.value = candidates.value[0].name
-      toast(`识别到：${candidates.value[0].name}，不对的话可以改`)
+      toast(`识别到：${candidates.value[0].name}`)
     } else {
-      toast(res.ready === false ? '识别服务未启用，手动填一下菜名' : '没认出这是什么，手动填一下')
+      toast(res.ready === false ? '识别服务未启用，手动填一下？' : '没认出这是什么，手动填一下？')
     }
   } catch (err) {
     recognized.value = true
     recognizeNote.value = err?.message || '识别失败'
-    toast('识别失败，手动填一下吧')
+    toast('识别失败，手动填一下？')
   } finally {
     recognizing.value = false
   }

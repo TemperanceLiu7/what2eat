@@ -68,7 +68,7 @@ async function submit() {
       emit('close')
     }
   } catch (err) {
-    toast(err?.message || '举报失败，稍后再试')
+    toast(err?.message || '举报失败，请稍后再试')
   } finally {
     busy.value = false
   }

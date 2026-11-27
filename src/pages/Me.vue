@@ -47,7 +47,7 @@ onMounted(refreshAll)
 
 async function doVerify() {
   if (!isLoggedIn.value) {
-    toast('请先登录，再核验学号')
+    toast('请先登录')
     router.push({ path: '/login', query: { redirect: '/me' } })
     return
   }
@@ -109,9 +109,9 @@ async function doLogout() {
       </p>
 
       <div class="verify-form">
-        <UField v-model="sid" placeholder="学号，如 20230001" />
+        <UField v-model="sid" placeholder="学号" />
         <UField v-model="name" placeholder="姓名" />
-        <UField v-model="college" placeholder="学院，如 计算机学院" />
+        <UField v-model="college" placeholder="学院" />
         <UButton type="primary" block @click="doVerify">提交核验</UButton>
       </div>
     </section>

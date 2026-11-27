@@ -100,7 +100,7 @@ async function roll() {
     if (picked) pushEaten(picked)
     if (picked) burstConfetti()
   } catch (err) {
-    toast(err?.message || '抽签失败，稍后再试')
+    toast(err?.message || '抽签失败，请稍后再试')
   } finally {
     rolling.value = false
   }
@@ -120,7 +120,7 @@ async function like() {
   if (!dish.value) return
   try {
     liked.value = await toggleLike('dish', dish.value.id)
-    toast(liked.value ? '已点赞，会略微提高它的中签率' : '已取消点赞')
+    toast(liked.value ? '已点赞' : '已取消点赞')
   } catch (err) {
     if (!needLogin(err)) toast(err?.message || '操作失败')
   }

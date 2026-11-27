@@ -17,7 +17,7 @@ onMounted(async () => {
   try {
     await Promise.all([loadCheckins('mine'), loadPreferences()])
   } catch (err) {
-    toast(err?.message || '加载失败')
+    toast(err?.message || '个人内容加载失败')
   } finally {
     loading.value = false
   }
@@ -51,7 +51,7 @@ const entries = [
     <!-- 未登录提示 -->
     <section v-if="!isLoggedIn" class="card notice">
       <div>
-        <strong>还没登录</strong>
+        <strong>还没有登录</strong>
         <p>摇一摇不需要登录；打卡、投票、收藏需要登录并核验学号。</p>
       </div>
       <router-link to="/login" class="inline-btn">去登录 →</router-link>

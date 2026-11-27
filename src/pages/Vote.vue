@@ -40,7 +40,7 @@ async function submit() {
     if (res.code === 'UNVERIFIED') router.push('/login')
     return
   }
-  toast('投票已发起，拉同学来投')
+  toast('投票已发起')
   title.value = ''
   target.value = ''
   targetCount.value = 6

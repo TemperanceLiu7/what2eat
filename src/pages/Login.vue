@@ -77,12 +77,12 @@ async function submit() {
           return
         }
         if (res.code === 'NETWORK' || res.code === 'TIMEOUT') {
-          toast('连不上后端（免费实例可能正在冷启动）。如果你刚才点过注册，先去登录试试，别重复注册')
+          toast('网络异常，请稍后再试')
           return
         }
         return toast(res.message)
       }
-      toast('注册成功，接着完成学号核验')
+      toast('注册成功，请接着完成学号核验')
       step.value = 'verify'
       return
     }
@@ -100,11 +100,7 @@ async function submit() {
     // 不该发生：接口层已经把错误包成 {ok:false}。真出现说明是本地异常，
     // 把原始信息打出来，别再用「操作失败」糊弄人。
     console.error('[login] 未预期的异常', err)
-    toast(
-      err?.message
-        ? `出错了：${err.message}`
-        : '出错了：页面脚本异常，按 F12 看 Console',
-    )
+    toast('出错了（惊恐）')
   } finally {
     busy.value = false
   }
@@ -201,9 +197,9 @@ function fillDemo() {
         </template>
 
         <template v-else>
-          <UField v-model="form.studentId" placeholder="学号，如 20230001" />
+          <UField v-model="form.studentId" placeholder="学号" />
           <UField v-model="form.name" placeholder="姓名" />
-          <UField v-model="form.college" placeholder="学院，如 计算机学院" />
+          <UField v-model="form.college" placeholder="学院" />
         </template>
       </div>
 
