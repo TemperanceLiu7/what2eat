@@ -137,31 +137,58 @@ async function fav() {
 }
 
 // ---- 手机甩动抽签（HTTPS 下才可用，按钮始终兜底） ----
+// motionState：unknown 还没试过 / on 已生效 / off 不支持或被拒
+const motionState = ref('unknown')
 let motionBound = false
+
+/** 绑定 devicemotion；返回是否绑定成功 */
 async function enableShake() {
-  if (motionBound) return
-  if (typeof DeviceMotionEvent === 'undefined') return
+  if (motionBound) return true
+  if (typeof window === 'undefined' || typeof DeviceMotionEvent === 'undefined') {
+    motionState.value = 'off'
+    return false
+  }
+  // iOS 13+ 必须在用户手势里申请权限；不在手势里调用会抛异常
   if (typeof DeviceMotionEvent.requestPermission === 'function') {
     try {
       const res = await DeviceMotionEvent.requestPermission()
-      if (res !== 'granted') return
+      if (res !== 'granted') {
+        motionState.value = 'denied'
+        return false
+      }
     } catch {
-      return
+      // iOS：不在用户手势里调用会抛错，等用户点一次按钮再申请
+      motionState.value = 'needsTap'
+      return false
     }
   }
+
   motionBound = true
-  let last = 0
+  motionState.value = 'on'
+
+  let lastTs = 0
+  let lastMag = 0
   window.addEventListener('devicemotion', (e) => {
-    const a = e.accelerationIncludingGravity
+    // 有 acceleration 用加速度，没有就退回含重力的那个
+    const a = e.acceleration || e.accelerationIncludingGravity
     if (!a) return
     const mag = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0)
     const now = Date.now()
-    if (mag > 30 && now - last > 900) {
-      last = now
+    // 甩动 = 绝对值够大，或者一帧之内突变很大（轻甩也能触发）
+    const shake = mag > 26 || mag - lastMag > 14
+    lastMag = mag
+    if (shake && now - lastTs > 800) {
+      lastTs = now
       roll()
     }
   })
+  return true
 }
+
+// 安卓不用授权，进页面就能用；iOS 会在第一次点按钮时再申请
+onMounted(() => {
+  if (isMobile.value) enableShake()
+})
 </script>
 
 <template>
@@ -263,8 +290,12 @@ async function enableShake() {
         </UButton>
 
         <p class="hint">
-          <template v-if="isMobile">也可以直接甩动手机。</template>
-          <template v-else>热度高的菜权重略高。</template>
+          <template v-if="!isMobile">热度高的菜权重略高。</template>
+          <template v-else-if="motionState === 'on'">也可以直接甩动手机。</template>
+          <template v-else-if="motionState === 'needsTap'">点一次按钮授权「运动与方向」后，就能甩动抽签。</template>
+          <template v-else-if="motionState === 'denied'">甩动权限被拒绝，点按钮抽也一样。</template>
+          <template v-else-if="motionState === 'off'">这个设备不支持甩动，点按钮抽也一样。</template>
+          <template v-else>点按钮抽签，或甩一下手机。</template>
           当前范围
           <b>{{ SOURCES.find((s) => s.key === source).label }}</b>
         </p>

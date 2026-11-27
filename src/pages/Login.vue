@@ -3,11 +3,13 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { bindStudent, isVerified, login, register, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
+import { useIsMobile } from '@/composables/useIsMobile'
 import UField from '@/ui/UField.vue'
 import UButton from '@/ui/UButton.vue'
 
 const route = useRoute()
 const router = useRouter()
+const isMobile = useIsMobile()
 
 // login | register | verify
 const step = ref('login')
@@ -106,6 +108,11 @@ async function submit() {
   }
 }
 
+function skipVerify() {
+  // 不核验也能用个人板块（摇一摇 / 今日吃了啥），先带他进去
+  router.replace('/personal')
+}
+
 function afterAuth() {
   if (isVerified.value) router.replace(redirect.value)
   else step.value = 'verify'
@@ -136,7 +143,12 @@ function fillDemo() {
       </template>
 
       <p v-else-if="step === 'verify'" class="hint">
-        核验学号、姓名、学院与学籍一致后即可发布内容。当前账号：<b>{{ ui.user?.username || '—' }}</b>
+        {{
+          isMobile
+            ? '核验通过后即可在社区发帖。'
+            : '核验学号、姓名、学院与学籍一致后即在社区可发布内容。'
+        }}<br />
+        当前账号：<b>{{ ui.user?.username || '—' }}</b>
       </p>
 
       <div v-if="!(step === 'verify' && isVerified)" class="fields">
@@ -218,6 +230,7 @@ function fillDemo() {
       <div class="foot">
         <button v-if="step === 'register'" class="link" @click="switchTab('login')">已有账号？去登录</button>
         <button v-else-if="step === 'login'" class="link" @click="switchTab('register')">没有账号？去注册</button>
+        <button v-else class="link" @click="skipVerify">现在不用发帖？稍后核验</button>
       </div>
     </section>
   </div>
