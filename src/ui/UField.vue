@@ -5,6 +5,8 @@ const model = defineModel({ type: String, default: '' })
 defineProps({
   placeholder: { type: String, default: '' },
   textarea: Boolean,
+  // 允许传 password 等类型；textarea 优先
+  type: { type: String, default: 'text' },
   rows: { type: Number, default: 3 },
   maxlength: { type: Number, default: 200 },
 })
@@ -16,22 +18,31 @@ const isMobile = useIsMobile()
   <van-field
     v-if="isMobile"
     v-model="model"
-    :type="textarea ? 'textarea' : 'text'"
+    :type="textarea ? 'textarea' : type"
     :rows="rows"
     :placeholder="placeholder"
     :maxlength="maxlength"
     class="u-field u-field--mobile"
-  />
+  >
+    <!-- 右侧附加按钮（比如密码显示/隐藏） -->
+    <template v-if="$slots.suffix" #button>
+      <slot name="suffix" />
+    </template>
+  </van-field>
   <el-input
     v-else
     v-model="model"
-    :type="textarea ? 'textarea' : 'text'"
+    :type="textarea ? 'textarea' : type"
     :rows="rows"
     :placeholder="placeholder"
     :maxlength="maxlength"
     resize="none"
     class="u-field"
-  />
+  >
+    <template v-if="$slots.suffix" #suffix>
+      <slot name="suffix" />
+    </template>
+  </el-input>
 </template>
 
 <style scoped>

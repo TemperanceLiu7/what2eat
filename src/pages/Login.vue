@@ -13,6 +13,8 @@ const router = useRouter()
 const step = ref('login')
 const tab = ref('login')
 const busy = ref(false)
+// 密码默认不可见，点右侧眼睛切换
+const showPassword = ref(false)
 
 const form = ref({
   username: '',
@@ -50,12 +52,10 @@ async function submit() {
     }
 
     if (step.value === 'register') {
+      // 注册只要账号 + 密码：姓名/学院是核验时才需要的，核验通过后由后端写回
       const res = await register({
         username: form.value.username.trim(),
         password: form.value.password,
-        name: form.value.name.trim(),
-        college: form.value.college.trim(),
-        student_id: form.value.studentId.trim(),
       })
       if (!res.ok) {
         // 账号已存在：多半是刚才点过「注册」其实成功了（响应丢包时很容易误判），
@@ -136,14 +136,58 @@ function fillDemo() {
       <div v-if="!(step === 'verify' && isVerified)" class="fields">
         <template v-if="step === 'login'">
           <UField v-model="form.username" placeholder="账号" />
-          <UField v-model="form.password" placeholder="密码" />
+          <UField
+            v-model="form.password"
+            :type="showPassword ? 'text' : 'password'"
+            placeholder="密码"
+          >
+            <template #suffix>
+              <button
+                type="button"
+                class="pw-toggle"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                @click="showPassword = !showPassword"
+              >
+                <svg v-if="showPassword" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    d="M3 3l18 18M10.6 10.7a2 2 0 002.8 2.8M9.4 5.3A9.7 9.7 0 0112 5c5 0 9 4.5 9 7 0 .9-.7 2.2-2 3.4M6.2 6.9C3.9 8.3 3 10.2 3 12c0 2.5 4 7 9 7 1.6 0 3-.4 4.2-1" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" />
+                  <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+                </svg>
+              </button>
+            </template>
+          </UField>
         </template>
 
         <template v-else-if="step === 'register'">
           <UField v-model="form.username" placeholder="账号（至少 3 位）" />
-          <UField v-model="form.password" placeholder="密码（至少 6 位）" />
-          <UField v-model="form.name" placeholder="姓名" />
-          <UField v-model="form.college" placeholder="学院" />
+          <UField
+            v-model="form.password"
+            :type="showPassword ? 'text' : 'password'"
+            placeholder="密码（至少 6 位）"
+          >
+            <template #suffix>
+              <button
+                type="button"
+                class="pw-toggle"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                @click="showPassword = !showPassword"
+              >
+                <svg v-if="showPassword" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    d="M3 3l18 18M10.6 10.7a2 2 0 002.8 2.8M9.4 5.3A9.7 9.7 0 0112 5c5 0 9 4.5 9 7 0 .9-.7 2.2-2 3.4M6.2 6.9C3.9 8.3 3 10.2 3 12c0 2.5 4 7 9 7 1.6 0 3-.4 4.2-1" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                    d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" />
+                  <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+                </svg>
+              </button>
+            </template>
+          </UField>
         </template>
 
         <template v-else>
@@ -166,13 +210,7 @@ function fillDemo() {
       <div class="foot">
         <button v-if="step === 'register'" class="link" @click="switchTab('login')">已有账号？去登录</button>
         <button v-else-if="step === 'login'" class="link" @click="switchTab('register')">没有账号？去注册</button>
-
-        <button class="link" @click="fillDemo">填入管理员账号（admin）</button>
       </div>
-
-      <p class="hint small">
-        账号由管理员在后台创建；学生用真实学号注册后，需完成学号/姓名/学院核验才能发布内容。
-      </p>
     </section>
   </div>
 </template>
@@ -192,6 +230,30 @@ function fillDemo() {
 h1 {
   font-size: 24px;
   margin-bottom: 16px;
+}
+
+/* 密码右侧的眼睛按钮：贴边、无底、只留图标 */
+.pw-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.pw-toggle:hover {
+  color: var(--ink);
+}
+
+.pw-toggle:focus-visible {
+  outline: 2px solid var(--brand-line);
+  outline-offset: 2px;
 }
 
 .tabs {
