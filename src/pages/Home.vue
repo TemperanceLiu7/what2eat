@@ -185,9 +185,22 @@ async function enableShake() {
   return true
 }
 
-// 安卓不用授权，进页面就能用；iOS 会在第一次点按钮时再申请
-onMounted(() => {
-  if (isMobile.value) enableShake()
+// 安卓不用授权，进页面就能用。
+// iOS 13+ 的 requestPermission() 必须发生在用户手势里，页面初始化时调用必定失败，
+// 所以这里再挂一次性的「点哪儿都算」监听：用户随手点页面一下就完成授权，
+// 不必非得点「抽一道」。
+onMounted(async () => {
+  if (!isMobile.value) return
+  const ok = await enableShake()
+  if (ok) return
+
+  const once = () => {
+    window.removeEventListener('pointerdown', once)
+    window.removeEventListener('touchstart', once)
+    enableShake()
+  }
+  window.addEventListener('pointerdown', once, { passive: true })
+  window.addEventListener('touchstart', once, { passive: true })
 })
 </script>
 
@@ -292,7 +305,7 @@ onMounted(() => {
         <p class="hint">
           <template v-if="!isMobile">热度高的菜权重略高。</template>
           <template v-else-if="motionState === 'on'">也可以直接甩动手机。</template>
-          <template v-else-if="motionState === 'needsTap'">点一次按钮授权「运动与方向」后，就能甩动抽签。</template>
+          <template v-else-if="motionState === 'needsTap'">点一下页面任意位置，授权「运动与方向」后就能甩动抽签。</template>
           <template v-else-if="motionState === 'denied'">甩动权限被拒绝，点按钮抽也一样。</template>
           <template v-else-if="motionState === 'off'">这个设备不支持甩动，点按钮抽也一样。</template>
           <template v-else>点按钮抽签，或甩一下手机。</template>
