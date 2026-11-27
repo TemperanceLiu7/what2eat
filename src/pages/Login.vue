@@ -73,7 +73,7 @@ async function submit() {
         // 直接帮你切到登录页并填好账号，省得反复试。
         if (/注册/.test(String(res.message || ''))) {
           dupAccount.value = true
-          toast('该账号已注册，换个账号名试试或者直接登录')
+          toast('该账号已注册，直接登录或者换个账号名试试')
           return
         }
         if (res.code === 'NETWORK' || res.code === 'TIMEOUT') {
@@ -253,6 +253,7 @@ h1 {
   color: #8a6a2f;
   font-size: 12px;
   line-height: 1.6;
+  text-align: center;
 }
 
 /* 密码右侧的眼睛按钮：贴边、无底、只留图标 */
