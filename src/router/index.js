@@ -1,4 +1,4 @@
-﻿import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
   { path: '/', redirect: '/personal' },
@@ -22,6 +22,32 @@ const router = createRouter({
 
 router.afterEach((to) => {
   document.title = to.meta.title ? `${to.meta.title} · 今天吃什么` : '今天吃什么 · 校园随机推荐'
+  // 正常跳转成功，清掉「已经自动刷过一次」的标记
+  try {
+    sessionStorage.removeItem('what2eat:chunk-reload')
+  } catch {
+    /* 隐私模式下 sessionStorage 可能不可用 */
+  }
+})
+
+/**
+ * 站点重新部署后，旧页面里引用的 chunk 文件名已经不存在，
+ * 点懒加载路由会报 "Failed to fetch dynamically imported module"，表现为「点了没反应」。
+ * 这里捕获一次并强制刷新，用户就能拿到新版本。
+ */
+router.onError((err, to) => {
+  const msg = String(err?.message || '')
+  const isChunkError = /dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)
+  if (!isChunkError) return
+
+  console.error('[router] chunk 加载失败，可能是站点刚更新过', msg, '目标：', to?.fullPath)
+  try {
+    if (sessionStorage.getItem('what2eat:chunk-reload')) return
+    sessionStorage.setItem('what2eat:chunk-reload', '1')
+  } catch {
+    /* 拿不到 sessionStorage 就直接刷，最多刷一次是因为下面这个 reload 会带回内存态 */
+  }
+  window.location.assign(to?.fullPath || '/')
 })
 
 export default router

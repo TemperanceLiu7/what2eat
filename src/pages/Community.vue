@@ -51,7 +51,7 @@ const entries = [
 
     <section class="block">
       <div class="section-head">
-        <h2>最新公开打卡</h2>
+        <h2>最新打卡</h2>
         <router-link to="/checkin" class="more">全部 →</router-link>
       </div>
 

@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { toggleFavorite } from '@/api'
@@ -81,12 +81,27 @@ async function doLogout() {
   <div class="page me">
     <h1 class="me-title">我的</h1>
 
-    <!-- 界面主题 -->
-    <section class="card theme-card">
+    <!-- 收藏 -->
+    <section class="block">
       <div class="section-head">
-        <h2>界面主题</h2>
+        <h2>我的收藏</h2>
+        <span class="sub">{{ favs.length }} 个</span>
       </div>
-      <ThemeSwitcher />
+
+      <div v-if="!favs.length" class="card empty">
+        还没有收藏的菜品哦
+      </div>
+
+      <div v-else class="fav-list">
+        <div v-for="d in favs" :key="d.id" class="card fav-item">
+          <span class="fav-emoji">{{ d.emoji }}</span>
+          <div class="fav-body">
+            <p class="fav-name">{{ d.name }}</p>
+            <p class="muted">{{ d.shop?.name }} · ¥{{ d.price }}</p>
+          </div>
+          <button class="fav-remove" @click="unfav(d.id)">取消</button>
+        </div>
+      </div>
     </section>
 
     <!-- 身份验证 -->
@@ -94,7 +109,10 @@ async function doLogout() {
       <div class="section-head">
         <h2>还没有登录</h2>
       </div>
-      <p class="muted">随机推荐不需要登录；发打卡、发起投票、收藏需要登录并完成学号核验。</p>
+      <p class="muted">
+        随机推荐不需要登录；<br />
+        发布打卡、发起投票、点赞收藏需要登录并完成学号核验。
+      </p>
       <UButton type="primary" block @click="router.push({ path: '/login', query: { redirect: '/me' } })">
         去登录 / 注册
       </UButton>
@@ -144,29 +162,6 @@ async function doLogout() {
       已发起 {{ ui.votes.length }} 个投票，其中 {{ passing }} 个达到「过半同意」。
     </p>
 
-    <!-- 收藏 -->
-    <section class="block">
-      <div class="section-head">
-        <h2>我的收藏</h2>
-        <span class="sub">{{ favs.length }} 个</span>
-      </div>
-
-      <div v-if="!favs.length" class="card empty">
-        在「随机推荐」里收藏喜欢的菜，会出现在这里
-      </div>
-
-      <div v-else class="fav-list">
-        <div v-for="d in favs" :key="d.id" class="card fav-item">
-          <span class="fav-emoji">{{ d.emoji }}</span>
-          <div class="fav-body">
-            <p class="fav-name">{{ d.name }}</p>
-            <p class="muted">{{ d.shop?.name }} · ¥{{ d.price }}</p>
-          </div>
-          <button class="fav-remove" @click="unfav(d.id)">取消</button>
-        </div>
-      </div>
-    </section>
-
     <!-- 最近吃过 -->
     <section v-if="recent.length" class="block">
       <div class="section-head">
@@ -180,6 +175,14 @@ async function doLogout() {
           <span class="muted">{{ d.shop?.name }}</span>
         </li>
       </ul>
+    </section>
+
+    <!-- 界面主题 -->
+    <section class="card theme-card">
+      <div class="section-head">
+        <h2>界面主题</h2>
+      </div>
+      <ThemeSwitcher />
     </section>
 
     <section class="block">
