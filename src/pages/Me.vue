@@ -192,13 +192,20 @@ async function doLogout() {
 </template>
 
 <style scoped>
+/* 用 flex + gap 统一各区块间距，避免「有的靠 margin-top、有的靠 margin-bottom」互相顶不上 */
+.page.me {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
 .me-title {
   font-size: 28px;
-  margin-bottom: 18px;
+  margin-bottom: 0;
 }
 
 .theme-card {
-  margin-bottom: 18px;
+  margin-bottom: 0;
 }
 
 .theme-card :deep(.theme-switcher) {
@@ -206,7 +213,7 @@ async function doLogout() {
 }
 
 .verify {
-  margin-bottom: 18px;
+  margin-bottom: 0;
 }
 
 .verify p {
@@ -221,7 +228,7 @@ async function doLogout() {
 }
 
 .verified-card {
-  margin-bottom: 18px;
+  margin-bottom: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 2px solid var(--brand-2);
@@ -271,7 +278,6 @@ async function doLogout() {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-bottom: 8px;
 }
 
 .stat {
@@ -301,11 +307,11 @@ async function doLogout() {
 }
 
 .pass-tip {
-  margin: 10px 0 0;
+  margin: 0;
 }
 
 .block {
-  margin-top: 26px;
+  margin-top: 0;
 }
 
 .fav-list {

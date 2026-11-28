@@ -216,11 +216,11 @@ onMounted(async () => {
           <span class="tape-sprig tape-top" aria-hidden="true"></span>
           <span class="tape-sprig tape-bottom" aria-hidden="true"></span>
           <div class="banner-copy">
-            <div class="banner-tag"><span class="tag-flash">⚡</span> 校园专属 · 每日精选</div>
+            <div class="banner-tag"><span class="tag-flash">⚡</span> 每日精选</div>
             <h1>今天吃<span>什么</span>？</h1>
             <p>选择困难？一键随机，摇到就吃</p>
             <div class="banner-points">
-              <span><i>✓</i> 全网比价</span>
+              <span><i>✓</i> 全网排名</span>
               <span><i>✓</i> 人气加权</span>
               <span><i>✓</i> 学生认证</span>
             </div>
@@ -286,8 +286,8 @@ onMounted(async () => {
             </div>
 
           <div v-else key="empty" class="slot-inner slot-wait">
-            <p class="slot-name slot-name--quiet">还没抽</p>
-            <p class="slot-loc">上面选好范围，点下面的按钮</p>
+            <p class="slot-name slot-name--quiet">还未抽签</p>
+            <p class="slot-loc">点击“抽一道”开始抽签</p>
           </div>
         </div>
 
@@ -303,12 +303,11 @@ onMounted(async () => {
         </UButton>
 
         <p class="hint">
-          <template v-if="!isMobile">热度高的菜权重略高。</template>
-          <template v-else-if="motionState === 'on'">也可以直接甩动手机。</template>
-          <template v-else-if="motionState === 'needsTap'">点一下页面任意位置，授权「运动与方向」后就能甩动抽签。</template>
-          <template v-else-if="motionState === 'denied'">甩动权限被拒绝，点按钮抽也一样。</template>
-          <template v-else-if="motionState === 'off'">这个设备不支持甩动，点按钮抽也一样。</template>
-          <template v-else>点按钮抽签，或甩一下手机。</template>
+          <template v-if="isMobile && motionState === 'on'">也可以直接甩动手机。</template>
+          <template v-else-if="isMobile && motionState === 'needsTap'">点一下页面任意位置，授权「运动与方向」后就能甩动抽签。</template>
+          <template v-else-if="isMobile && motionState === 'denied'">甩动权限被拒绝，点按钮抽也一样。</template>
+          <template v-else-if="isMobile && motionState === 'off'">这个设备不支持甩动，点按钮抽也一样。</template>
+          <template v-else-if="isMobile">点按钮抽签，或甩一下手机。</template>
           当前范围
           <b>{{ SOURCES.find((s) => s.key === source).label }}</b>
         </p>

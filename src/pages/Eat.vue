@@ -154,8 +154,8 @@ async function submit() {
         <button class="retry" @click="runRecognize">重新识别</button>
       </div>
 
-      <UField v-model="dishName" placeholder="菜名（识别不准可以手动改）" />
-      <UField v-model="content" textarea :rows="2" placeholder="好吃吗？给未来的自己留一句" />
+      <UField v-model="dishName" placeholder="菜名（可手动改正）" />
+      <UField v-model="content" textarea :rows="2" placeholder="评价一句，留给未来的自己" />
 
       <!-- 可见范围 -->
       <div class="scope">
