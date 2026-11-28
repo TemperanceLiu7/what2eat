@@ -30,7 +30,7 @@ const active = computed(() => route.path)
             已认证 · {{ ui.user?.studentId }}
           </el-tag>
           <el-tag v-else-if="isLoggedIn" type="warning" effect="plain" size="small">
-            未核验 · 去核验
+            已登录 · 未核验
           </el-tag>
           <el-tag v-else effect="plain" size="small">登录 / 注册</el-tag>
         </router-link>

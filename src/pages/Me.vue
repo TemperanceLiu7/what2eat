@@ -104,6 +104,18 @@ async function doLogout() {
       </div>
     </section>
 
+    <!-- 数据统计 -->
+    <section class="stats">
+      <div v-for="s in stats" :key="s.label" class="stat">
+        <span class="stat-value">{{ s.value }}</span>
+        <span class="stat-label">{{ s.label }}</span>
+      </div>
+    </section>
+
+    <p v-if="ui.votes.length" class="muted pass-tip">
+      已发起 {{ ui.votes.length }} 个投票，其中 {{ passing }} 个达到「过半同意」。
+    </p>
+
     <!-- 身份验证 -->
     <section v-if="!isLoggedIn" class="card verify">
       <div class="section-head">
@@ -136,8 +148,7 @@ async function doLogout() {
 
     <section v-else class="card verified-card">
       <div class="v-row">
-        <span class="v-badge">已认证学生</span>
-        <span class="v-id">{{ ui.user?.studentId }}</span>
+        <span class="v-badge">已认证</span>
       </div>
       <p class="v-name">{{ ui.user?.name }} · {{ ui.user?.college }}</p>
       <p v-if="isMuted" class="muted-warn">
@@ -147,20 +158,8 @@ async function doLogout() {
       <p v-else-if="ui.user?.reportCount" class="muted-warn soft">
         累计被举报 {{ ui.user.reportCount }} 次，请注意发布内容。
       </p>
-      <p class="muted">一个学号只能绑定一个账号。</p>
+      <p class="v-id">学号 {{ ui.user?.studentId }}</p>
     </section>
-
-    <!-- 数据统计 -->
-    <section class="stats">
-      <div v-for="s in stats" :key="s.label" class="stat">
-        <span class="stat-value">{{ s.value }}</span>
-        <span class="stat-label">{{ s.label }}</span>
-      </div>
-    </section>
-
-    <p v-if="ui.votes.length" class="muted pass-tip">
-      已发起 {{ ui.votes.length }} 个投票，其中 {{ passing }} 个达到「过半同意」。
-    </p>
 
     <!-- 最近吃过 -->
     <section v-if="recent.length" class="block">

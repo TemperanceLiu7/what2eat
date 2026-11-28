@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { fmtTime } from '@/utils/format'
@@ -103,9 +103,7 @@ const entries = [
           </span>
         </div>
       </div>
-      <div v-else class="empty-pref">
-        还没有记录。去「今天吃了啥」记一笔，这里会逐步积累你的口味。
-      </div>
+      <div v-else class="empty-pref">这里会逐步形成你的口味。</div>
     </section>
 
     <!-- 我的记录 -->
