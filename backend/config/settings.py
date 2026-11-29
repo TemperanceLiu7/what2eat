@@ -369,6 +369,10 @@ STATIC_ROOT = Path(env("STATIC_ROOT", str(BASE_DIR / "staticfiles")))
 
 MEDIA_URL = env("MEDIA_URL", "/media/")
 MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "media")))
+# 是否由 Django 自己发 /media/ 下的图片。
+# 没有 Nginx / 对象存储时得开着，否则线上打卡图片全是裂图；
+# 以后接了 S3 / R2 就可以关掉，交给 CDN。
+SERVE_MEDIA = env_bool("SERVE_MEDIA", default=True)
 
 FILE_UPLOAD_MAX_MEMORY_SIZE = env_int("FILE_UPLOAD_MAX_MEMORY_SIZE", 8 * 1024 * 1024)
 DATA_UPLOAD_MAX_MEMORY_SIZE = env_int("DATA_UPLOAD_MAX_MEMORY_SIZE", 10 * 1024 * 1024)
