@@ -8,6 +8,7 @@ import { ERROR_MESSAGES, codeOfStatus } from './errors'
  */
 
 const TOKEN_KEY = 'what2eat:token'
+const REFRESH_KEY = 'what2eat:refresh'
 // 免费托管（Render Free）会休眠，首个请求要等实例冷启动，10s 容易直接超时
 const DEFAULT_TIMEOUT = 20 * 1000
 
@@ -81,6 +82,37 @@ export function clearToken() {
   setToken('')
 }
 
+/** refresh token 单独存一份，access 过期时用它换新的 */
+function getRefreshToken() {
+  try {
+    return localStorage.getItem(REFRESH_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setRefreshToken(token) {
+  try {
+    if (token) localStorage.setItem(REFRESH_KEY, token)
+    else localStorage.removeItem(REFRESH_KEY)
+  } catch {
+    /* 无痕模式写不进去 */
+  }
+}
+
+/** 一次登录会同时拿到 access + refresh，这里统一存 */
+export function setTokens({ access, refresh } = {}) {
+  if (access) setToken(access)
+  if (refresh) setRefreshToken(refresh)
+}
+
+export function clearTokens() {
+  clearToken()
+  setRefreshToken('')
+}
+
+export const hasRefreshToken = () => Boolean(getRefreshToken())
+
 // ---------------------------------------------------------------------------
 // 请求
 // ---------------------------------------------------------------------------
@@ -116,7 +148,7 @@ function normalize(payload, status) {
  * @param {string} path 相对 BASE_URL 的路径，如 '/votes/1/cast/'
  * @param {{ method?: string, body?: any, params?: object, headers?: object, timeout?: number, auth?: boolean }} [options]
  */
-async function request(path, options = {}) {
+async function rawRequest(path, options = {}) {
   const { method = 'GET', body, params, headers, timeout = DEFAULT_TIMEOUT, auth = true } = options
 
   const controller = new AbortController()
@@ -196,6 +228,81 @@ async function request(path, options = {}) {
     throw new ApiError(ERROR_MESSAGES.NETWORK, { code: 'NETWORK' })
   } finally {
     clearTimeout(timer)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// access 过期自动续期
+// ---------------------------------------------------------------------------
+
+let refreshing = null // 单飞：并发的多个 401 只发一次刷新请求
+
+/**
+ * 用 refresh token 换新的 access。
+ * @returns {Promise<boolean>} 是否换到了新 token
+ */
+function refreshAccessToken() {
+  if (refreshing) return refreshing
+
+  const refresh = getRefreshToken()
+  if (!refresh) return Promise.resolve(false)
+
+  refreshing = (async () => {
+    try {
+      const res = await fetch(buildUrl('/auth/token/refresh/'), {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh }),
+      })
+      const data = await res.json().catch(() => null)
+      const payload = data?.data || data || {}
+      const access = payload.access || payload.token
+      if (!res.ok || !access) {
+        clearTokens()
+        return false
+      }
+      setToken(access)
+      if (payload.refresh) setRefreshToken(payload.refresh)
+      return true
+    } catch {
+      // 网络问题不当作「登录失效」，保留 token 等下次再试
+      return false
+    } finally {
+      refreshing = null
+    }
+  })()
+
+  return refreshing
+}
+
+/**
+ * 对外统一的请求入口：遇到 401 先尝试用 refresh token 续期，成功后把原请求重放一次。
+ * 续期失败才真正清登录态。
+ */
+async function request(path, options = {}) {
+  try {
+    return await rawRequest(path, options)
+  } catch (err) {
+    const shouldRefresh =
+      isApiError(err) && err.status === 401 && options.auth !== false && hasRefreshToken()
+    if (!shouldRefresh) {
+      if (isApiError(err) && err.status === 401) clearTokens()
+      throw err
+    }
+
+    const ok = await refreshAccessToken()
+    if (!ok) {
+      clearTokens()
+      throw err
+    }
+
+    // 用新 access 重放一次；再 401 就直接抛（不会无限递归）
+    try {
+      return await rawRequest(path, options)
+    } catch (retryErr) {
+      if (isApiError(retryErr) && retryErr.status === 401) clearTokens()
+      throw retryErr
+    }
   }
 }
 

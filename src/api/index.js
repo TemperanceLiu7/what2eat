@@ -1,4 +1,4 @@
-import { ApiError, clearToken, get, post, setToken } from './client'
+import { ApiError, clearTokens, get, post, setTokens } from './client'
 import { messageOf } from './errors'
 
 /**
@@ -38,7 +38,7 @@ const http = {
     return asResult(
       () => post('/auth/bind-student/', { student_id: studentId, name, college }),
       (res) => {
-        if (res.data?.token) setToken(res.data.token)
+        setTokens({ access: res.data?.access || res.data?.token, refresh: res.data?.refresh })
         return { user: res.data?.user || null }
       },
     )
@@ -50,7 +50,7 @@ const http = {
       (res) => {
         const token = res.data?.token || res.data?.access || ''
         if (!token) throw new ApiError('登录失败：服务端没有返回 token', { code: 'BAD_RESPONSE' })
-        setToken(token)
+        setTokens({ access: token, refresh: res.data?.refresh })
         return { token, user: res.data?.user || null }
       },
     )
@@ -62,7 +62,7 @@ const http = {
       (res) => {
         // 有的后端注册完直接给 token，有的要再登一次，两种都兼容
         const token = res.data?.token || res.data?.access || ''
-        if (token) setToken(token)
+        if (token) setTokens({ access: token, refresh: res.data?.refresh })
         return { token, user: res.data?.user || null }
       },
     )
@@ -156,7 +156,7 @@ const http = {
   },
 
   async logout() {
-    clearToken()
+    clearTokens()
     return { ok: true, message: '已退出登录' }
   },
 

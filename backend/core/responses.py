@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from typing import Any
 
 from rest_framework import status
@@ -130,6 +132,16 @@ def _first_message(detail: Any) -> str:
     return str(detail) if detail is not None else ""
 
 
+_CJK = re.compile(r"[\u4e00-\u9fa5]")
+
+
+def _zh(message: str, code: str) -> str:
+    """DRF 自带的英文提示（如 token 过期）不要直接给用户看，换成中文兜底。"""
+    if message and _CJK.search(message):
+        return message
+    return DEFAULT_MESSAGES.get(code, message or "")
+
+
 def exception_handler(exc, context):
     """接管 DRF 全部异常，返回统一失败信封。"""
     if isinstance(exc, ApiError):
@@ -155,15 +167,15 @@ def exception_handler(exc, context):
     if isinstance(exc, (NotAuthenticated, AuthenticationFailed, Http404)):
         if isinstance(exc, Http404):
             return fail(NOT_FOUND, message or DEFAULT_MESSAGES[NOT_FOUND], 404)
-        return fail(UNAUTHORIZED, message or DEFAULT_MESSAGES[UNAUTHORIZED], 401)
+        return fail(UNAUTHORIZED, _zh(message, UNAUTHORIZED), 401)
     if isinstance(exc, NotFound):
         return fail(NOT_FOUND, DEFAULT_MESSAGES[NOT_FOUND], 404)
     if isinstance(exc, PermissionDenied):
-        return fail(FORBIDDEN, message or DEFAULT_MESSAGES[FORBIDDEN], 403)
+        return fail(FORBIDDEN, _zh(message, FORBIDDEN), 403)
     if isinstance(exc, Throttled):
         return fail(TOO_MANY_REQUESTS, DEFAULT_MESSAGES[TOO_MANY_REQUESTS], 429)
     if isinstance(exc, ValidationError):
-        return fail(INVALID_DATA, message or DEFAULT_MESSAGES[INVALID_DATA], 400)
+        return fail(INVALID_DATA, _zh(message, INVALID_DATA), 400)
 
     # ParseError / UnsupportedMediaType / MethodNotAllowed 等
     if response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED:
@@ -175,7 +187,7 @@ def exception_handler(exc, context):
     if response.status_code == status.HTTP_403_FORBIDDEN:
         return fail(FORBIDDEN, message or DEFAULT_MESSAGES[FORBIDDEN], 403)
     if response.status_code == status.HTTP_401_UNAUTHORIZED:
-        return fail(UNAUTHORIZED, message or DEFAULT_MESSAGES[UNAUTHORIZED], 401)
+        return fail(UNAUTHORIZED, _zh(message, UNAUTHORIZED), 401)
 
     return fail(
         SERVER_ERROR,
