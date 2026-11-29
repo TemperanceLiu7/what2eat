@@ -21,6 +21,7 @@ from django.contrib.auth import authenticate
 from django.db import IntegrityError, transaction
 from django.db.models import F, Q, Value
 from django.db.models.functions import Greatest
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -34,7 +35,7 @@ from rest_framework import serializers
 
 from .authentication import OptionalJWTAuthentication
 from .images import save_base64_image
-from .models import Checkin, Dish, Favorite, Like, Report, Shop, TargetType, User, Vote, VoteRecord
+from .models import Checkin, Dish, Favorite, Like, MediaBlob, Report, Shop, TargetType, User, Vote, VoteRecord
 from .pagination import EnvelopePagination
 from .permissions import ensure_authenticated, ensure_can_publish, ensure_verified
 from .responses import (
@@ -1181,6 +1182,33 @@ class PreferencesView(APIView):
                 "topSources": [{"name": n, "count": c} for n, c in sources.most_common(5)],
             }
         )
+
+
+class MediaView(APIView):
+    """返回数据库里存的图片（``MEDIA_URL = /api/media/``）。
+
+    图片不是敏感资源，这里不要求登录；路径里的文件名带 uuid，猜不到。
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    parser_classes = []
+
+    @extend_schema(
+        summary="读取上传的图片",
+        description="打卡 / 菜品图片存在数据库里，由这个接口吐出来。公开可读。",
+        responses={(200, "image/*"): OpenApiTypes.BINARY},
+        auth=[],
+    )
+    def get(self, request, name: str):
+        blob = MediaBlob.objects.filter(name=name).first()
+        if blob is None:
+            raise ApiError(NOT_FOUND, "图片不存在")
+        response = HttpResponse(bytes(blob.data), content_type=blob.content_type)
+        # 文件名带 uuid，内容不会变，可以长期缓存
+        response["Cache-Control"] = "public, max-age=31536000, immutable"
+        response["Content-Length"] = str(blob.size or len(blob.data))
+        return response
 
 
 class HealthView(APIView):

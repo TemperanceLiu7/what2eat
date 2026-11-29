@@ -440,3 +440,27 @@ class VoteRecord(models.Model):
 
     def __str__(self) -> str:
         return f"vote#{self.vote_id} {self.user_id}={self.option}"
+
+
+class MediaBlob(models.Model):
+    """上传的图片本体，直接存数据库。
+
+    云平台的文件系统是临时的（重新部署就清空），又没有对象存储时，
+    把字节塞进数据库是最省事的持久化方式：换个服务器、重新部署都不丢。
+    图片在写入前已压到 1280px / JPEG，单张通常几十到两百 KB。
+    """
+
+    name = models.CharField("存储路径", max_length=255, unique=True)
+    content_type = models.CharField("MIME 类型", max_length=64, default="image/jpeg")
+    size = models.PositiveIntegerField("字节数", default=0)
+    data = models.BinaryField("图片内容")
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+
+    class Meta:
+        db_table = "media_blobs"
+        verbose_name = "图片"
+        verbose_name_plural = "图片"
+        ordering = ["-id"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.size} bytes)"

@@ -45,6 +45,48 @@ def _probe_format(raw: bytes) -> str:
     return fmt
 
 
+def _optimize(raw: bytes, fmt: str) -> tuple[bytes, str]:
+    """压到最长边 1280、JPEG 质量 80，单张通常 60~200KB。
+
+    图片要存进数据库，原图直接塞会让库迅速膨胀，也拖慢加载。
+    GIF（可能有动图）和带透明通道的 PNG 不转码，只在过大时原样保留。
+    """
+    if fmt == "GIF":
+        return raw, "gif"
+
+    try:
+        from PIL import Image
+    except ImportError:  # pragma: no cover
+        return raw, _EXT_BY_FORMAT.get(fmt, "jpg")
+
+    try:
+        with Image.open(BytesIO(raw)) as img:
+            img.load()
+            # 有透明通道的 PNG 保留 transparency，转成 RGB 会变成黑底
+            if fmt == "PNG" and img.mode in ("RGBA", "LA", "P"):
+                if len(raw) <= 400 * 1024:
+                    return raw, "png"
+
+            max_edge = int(getattr(settings, "IMAGE_MAX_EDGE", 1280))
+            if max(img.size) > max_edge:
+                ratio = max_edge / float(max(img.size))
+                new_size = (max(1, int(img.width * ratio)), max(1, int(img.height * ratio)))
+                img = img.resize(new_size, Image.LANCZOS)
+
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+
+            buf = BytesIO()
+            img.save(buf, format="JPEG", quality=80, optimize=True, progressive=True)
+            out = buf.getvalue()
+            # 压完反而更大就保留原始字节
+            if len(out) >= len(raw):
+                return raw, _EXT_BY_FORMAT.get(fmt, "jpg")
+            return out, "jpg"
+    except Exception:  # noqa: BLE001 - 压缩失败不影响上传，退回原图
+        return raw, _EXT_BY_FORMAT.get(fmt, "jpg")
+
+
 def save_base64_image(value: str | None, name_hint: str = "upload") -> ContentFile | None:
     """把 data URL / 纯 base64 转成待保存的图片文件。
 
@@ -59,7 +101,7 @@ def save_base64_image(value: str | None, name_hint: str = "upload") -> ContentFi
     if not raw_value:
         return None
     lowered = raw_value.lower()
-    if lowered.startswith(("http://", "https://", "/media/", "/static/")):
+    if lowered.startswith(("http://", "https://", "/media/", "/api/media/", "/static/")):
         return None
 
     if lowered.startswith("data:"):
@@ -84,6 +126,6 @@ def save_base64_image(value: str | None, name_hint: str = "upload") -> ContentFi
         )
 
     fmt = _probe_format(raw)
-    ext = _EXT_BY_FORMAT.get(fmt, "jpg")
+    raw, ext = _optimize(raw, fmt)
     filename = f"{name_hint}-{uuid.uuid4().hex[:16]}.{ext}"
     return ContentFile(raw, name=filename)

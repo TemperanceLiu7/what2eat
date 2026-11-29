@@ -5,3 +5,5 @@ djangorestframework-simplejwt>=5.3
 drf-spectacular>=0.27
 # ImageField 需要 Pillow（打卡图片 / 档口菜品图）
 Pillow>=10.0
+# 对象存储（Cloudflare R2 / 任意 S3 兼容），本地不配也能跑
+django-storages[s3]>=1.14

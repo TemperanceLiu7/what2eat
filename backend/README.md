@@ -302,6 +302,38 @@ curl https://你的域名/api/docs           # Swagger 文档
 
 ---
 
+## 八点五、图片存哪里（本地磁盘 / Cloudflare R2）
+
+默认存本地 `media/`，本地开发和当天演示都够。**但云平台的文件系统是临时的**，
+每次重新部署都会清空，之前上传的打卡图片会变成裂图。
+
+配对象存储就换成 R2（S3 兼容），图片永久保存：
+
+```bash
+R2_ACCOUNT_ID=你的 Cloudflare 账号 ID
+R2_BUCKET=what2eat-media
+R2_ACCESS_KEY_ID=...
+R2_SECRET_ACCESS_KEY=...
+R2_PUBLIC_BASE_URL=https://pub-xxxx.r2.dev
+```
+
+配好这几项后：
+
+- `USE_OBJECT_STORAGE` 自动变 True，`ImageField` 直接写 R2
+- 数据库里只存相对路径（`checkins/2026/11/xxx.jpg`），API 返回拼好的绝对 URL
+- 可以把 `SERVE_MEDIA` 关掉（图片由 R2 发，不经过 Django）
+
+Cloudflare 控制台准备步骤：
+
+1. **R2 → Create bucket**，名字如 `what2eat-media`
+2. 桶 → Settings → **Public access** → 开启 r2.dev 子域（或绑自有域名），
+   把给出来的地址填进 `R2_PUBLIC_BASE_URL`
+3. R2 → **Manage R2 API Tokens** → Create API Token → 权限 **Object Read & Write**
+   → 记下 Access Key ID 和 Secret（Secret 只显示一次）
+4. 账号 ID 在 R2 概览页右侧（32 位字符串）
+
+> R2 免费额度：10GB 存储 + 每月 100 万次读取，课设量级完全够用。
+
 ## 九、与前端对接的两个注意点
 
 1. **注册不会自动绑定学号**：注册只记账号/密码/姓名/学院，`student_id` 必须走

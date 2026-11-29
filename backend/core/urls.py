@@ -48,4 +48,6 @@ urlpatterns = [
     # 个人板块
     path("recognize/", views.RecognizeView.as_view(), name="recognize"),
     path("preferences/", views.PreferencesView.as_view(), name="preferences"),
+    # 图片（存数据库，由这个接口读出来）
+    path("media/<path:name>", views.MediaView.as_view(), name="media"),
 ]

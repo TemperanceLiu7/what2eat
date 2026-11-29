@@ -86,8 +86,9 @@ try:
 except ImportError:  # 没装 whitenoise 时退回默认（需要 Nginx 之类托管 static）
     _static_backend = "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"
 
+# 媒体文件：沿用 settings.py 的选择（R2 → S3 存储，否则 → 数据库存储）
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": DEFAULT_MEDIA_STORAGE,  # noqa: F405
     "staticfiles": {"BACKEND": _static_backend},
 }
 

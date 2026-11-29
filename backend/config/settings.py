@@ -367,12 +367,67 @@ USE_TZ = True
 STATIC_URL = env("STATIC_URL", "/static/")
 STATIC_ROOT = Path(env("STATIC_ROOT", str(BASE_DIR / "staticfiles")))
 
-MEDIA_URL = env("MEDIA_URL", "/media/")
+MEDIA_URL = env("MEDIA_URL", "/api/media/")
 MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "media")))
 # 是否由 Django 自己发 /media/ 下的图片。
 # 没有 Nginx / 对象存储时得开着，否则线上打卡图片全是裂图；
 # 以后接了 S3 / R2 就可以关掉，交给 CDN。
-SERVE_MEDIA = env_bool("SERVE_MEDIA", default=True)
+SERVE_MEDIA = env_bool("SERVE_MEDIA", default=False)
+
+# ---------------------------------------------------------------------------
+# 对象存储（Cloudflare R2，S3 兼容）
+# 配了下面四个变量就走 R2，没配就继续存本地 media/。
+# 配 R2 后建议把 SERVE_MEDIA 关掉（图片由 R2 直接发，不经 Django）。
+# ---------------------------------------------------------------------------
+R2_ACCOUNT_ID = env("R2_ACCOUNT_ID", "")
+R2_BUCKET = env("R2_BUCKET", "")
+R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", "")
+R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", "")
+R2_PUBLIC_BASE_URL = env("R2_PUBLIC_BASE_URL", "").rstrip("/")
+R2_ENDPOINT_URL = env("R2_ENDPOINT_URL", "")
+
+USE_OBJECT_STORAGE = bool(R2_BUCKET and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY)
+
+if USE_OBJECT_STORAGE:
+    _r2_endpoint = R2_ENDPOINT_URL or (
+        f"https://{R2_ACCOUNT_ID}.r2.cloudflarestorage.com" if R2_ACCOUNT_ID else ""
+    )
+    if not _r2_endpoint:
+        raise ImproperlyConfigured(
+            "配置了 R2_BUCKET 但缺少 R2_ACCOUNT_ID / R2_ENDPOINT_URL，拼不出上传地址"
+        )
+
+    _r2_options = {
+        "access_key": R2_ACCESS_KEY_ID,
+        "secret_key": R2_SECRET_ACCESS_KEY,
+        "bucket_name": R2_BUCKET,
+        "endpoint_url": _r2_endpoint,
+        "region_name": env("R2_REGION", "auto"),
+        "file_overwrite": False,
+        "querystring_auth": False,  # 用公开读的桶，URL 里不带签名
+        "signature_version": "s3v4",
+        "addressing_style": "virtual",
+    }
+    if R2_PUBLIC_BASE_URL:
+        _r2_options["custom_domain"] = (
+            R2_PUBLIC_BASE_URL.replace("https://", "").replace("http://", "")
+        )
+        _r2_options["url_protocol"] = (
+            "https:" if R2_PUBLIC_BASE_URL.startswith("https") else "http:"
+        )
+    DEFAULT_MEDIA_STORAGE = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": _r2_options,
+    }
+else:
+    # 没配对象存储：图片存数据库（换服务器 / 重新部署都不丢）
+    DEFAULT_MEDIA_STORAGE = {"BACKEND": "core.storage.DatabaseStorage"}
+
+STORAGES = {
+    "default": DEFAULT_MEDIA_STORAGE,
+    # 静态文件仍走原来的方式（dev 用默认、prod 由 settings_prod 改成 WhiteNoise）
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 FILE_UPLOAD_MAX_MEMORY_SIZE = env_int("FILE_UPLOAD_MAX_MEMORY_SIZE", 8 * 1024 * 1024)
 DATA_UPLOAD_MAX_MEMORY_SIZE = env_int("DATA_UPLOAD_MAX_MEMORY_SIZE", 10 * 1024 * 1024)
