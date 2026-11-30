@@ -51,6 +51,29 @@ def absolute_url(serializer: serializers.BaseSerializer, file_field) -> str:
     return request.build_absolute_uri(url) if request is not None else url
 
 
+def existing_url(serializer: serializers.BaseSerializer, file_field) -> str:
+    """同 :func:`absolute_url`，但只有在文件真的还在存储里时才给地址。
+
+    云端容器重建 / 换存储后端之后，早期记录可能只剩数据库里的文件名，
+    图片内容已经没了。这种记录如果照旧返回地址，前端就是一个裂图；
+    返回空串则前端 ``v-if`` 会直接不渲染 ``<img>``，退化成一纯文字卡片。
+    """
+    if not file_field:
+        return ""
+    try:
+        name = file_field.name
+    except (ValueError, AttributeError):
+        return ""
+    if not name:
+        return ""
+    try:
+        if not file_field.storage.exists(name):
+            return ""
+    except Exception:  # 存储后端异常时按“没有图”处理，别让列表整体 500
+        return ""
+    return absolute_url(serializer, file_field)
+
+
 # ---------------------------------------------------------------------------
 # 用户
 # ---------------------------------------------------------------------------
@@ -233,7 +256,9 @@ class CheckinSerializer(serializers.ModelSerializer):
         return obj.user.student_id
 
     def get_image(self, obj: Checkin) -> str:
-        return absolute_url(self, obj.image)
+        # 用 existing_url：老记录（图片还在临时磁盘时期上传的）内容已经丢了，
+        # 这里返回空串，避免社区页/我的记录里出现裂图。
+        return existing_url(self, obj.image)
 
     def get_dishId(self, obj: Checkin):
         return obj.dish_id
