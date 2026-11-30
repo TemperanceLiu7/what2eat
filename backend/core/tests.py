@@ -212,6 +212,20 @@ class CheckinTests(BaseApiTest):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.json()["code"], "UNAUTHORIZED")
 
+    def test_checkin_list_anonymous_ok(self):
+        """未登录也要能看打卡广场（曾经因为点赞集合查询炸成 500）。"""
+        self.verified_client("stu_anon").post(
+            CHECKINS, {"content": "公开打卡", "visibility": "public"}, format="json"
+        )
+        response = APIClient().get(CHECKINS)
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertTrue(body["ok"])
+        self.assertGreaterEqual(body["data"]["total"], 1)
+        item = body["data"]["items"][0]
+        self.assertIn("likes", item)
+        self.assertIn("favorited", item)
+
     def test_checkin_create_and_list(self):
         client = self.verified_client("stu_h")
         response = client.post(

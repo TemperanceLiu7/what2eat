@@ -141,7 +141,7 @@ const entries = [
             <span class="name">{{ c.dishName || c.content }}</span>
             <span v-if="c.visibility === 'private'" class="lock">仅自己</span>
           </div>
-          <p class="muted">{{ c.who }} · {{ fmtTime(c.at) }}</p>
+          <p class="muted">@{{ c.user?.username || c.who }} · {{ fmtTime(c.at) }}</p>
           <p v-if="c.content && c.dishName" class="text">{{ c.content }}</p>
           <div class="item-actions">
             <button class="del" @click="removeRecord(c)">删除</button>

@@ -113,7 +113,7 @@ const entries = [
         <img v-if="c.image" :src="c.image" class="thumb" alt="" />
         <div class="item-body">
           <div class="item-head">
-            <span class="who">{{ c.who }}</span>
+            <span class="who">@{{ c.user?.username || c.who }}</span>
             <span class="muted">{{ fmtTime(c.at) }}</span>
           </div>
           <p class="text">{{ c.content }}</p>

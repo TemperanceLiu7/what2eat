@@ -542,15 +542,13 @@ class CheckinListCreateView(EnvelopeListView):
         ids = [item.id for item in page]
         context = {"request": request}
         if request.user.is_authenticated and ids:
-            context["favorited_checkin_ids"] = set(
-            Favorite.objects.filter(
-                user=request.user,
-                target_type=TargetType.CHECKIN,
-                target_id__in=ids,
-            ).values_list("target_id", flat=True)
-        )
-        context["liked_checkin_ids"] = set(
+            context["liked_checkin_ids"] = set(
                 Like.objects.filter(
+                    user=request.user, target_type=TargetType.CHECKIN, target_id__in=ids
+                ).values_list("target_id", flat=True)
+            )
+            context["favorited_checkin_ids"] = set(
+                Favorite.objects.filter(
                     user=request.user, target_type=TargetType.CHECKIN, target_id__in=ids
                 ).values_list("target_id", flat=True)
             )

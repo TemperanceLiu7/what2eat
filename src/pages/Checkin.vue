@@ -258,7 +258,7 @@ async function submit() {
         <img v-if="c.image" :src="c.image" class="c-img" alt="打卡图片" />
         <div class="c-body">
           <div class="c-head">
-            <span class="who">{{ c.who }}</span>
+            <span class="who">@{{ c.user?.username || c.who }}</span>
             <span class="when">{{ fmtTime(c.at) }}</span>
           </div>
           <p class="c-text">{{ c.content }}</p>
