@@ -37,7 +37,12 @@ from .authentication import OptionalJWTAuthentication
 from .images import save_base64_image
 from .models import Checkin, Dish, Favorite, Like, MediaBlob, Report, Shop, TargetType, User, Vote, VoteRecord
 from .pagination import EnvelopePagination
-from .permissions import ensure_authenticated, ensure_can_publish, ensure_verified
+from .permissions import (
+    ensure_authenticated,
+    ensure_can_publish,
+    ensure_can_record_private,
+    ensure_verified,
+)
 from .responses import (
     ALREADY_VOTED,
     BANNED,
@@ -578,11 +583,15 @@ class CheckinListCreateView(EnvelopeListView):
     )
     def post(self, request):
         user = request.user
-        ensure_can_publish(user)
+        # 私密记录：登录即可；发到社区：还要完成学号核验
+        ensure_can_record_private(user)
 
         serializer = CheckinCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+
+        if (data.get("visibility") or Checkin.Visibility.PUBLIC) == Checkin.Visibility.PUBLIC:
+            ensure_verified(user)
 
         title = (data.get("title") or "").strip()[:64]
         content = (data.get("content") or "").strip()

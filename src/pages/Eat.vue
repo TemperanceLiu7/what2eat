@@ -21,9 +21,19 @@ const recognizeNote = ref('')
 const recognizing = ref(false)
 const recognized = ref(false)
 
+// 私密记录只要登录就能存；能不能公开到社区另外判断
 const canSubmit = computed(
-  () => isVerified.value && (dishName.value.trim() || content.value.trim()) && !busy.value,
+  () => isLoggedIn.value && (dishName.value.trim() || content.value.trim()) && !busy.value,
 )
+
+/** 未核验时不允许公开到社区 */
+function pickPublic() {
+  if (!isVerified.value) {
+    toast('完成学号核验后才能公开到社区')
+    return
+  }
+  visibility.value = 'public'
+}
 
 onMounted(() => {
   if (!isLoggedIn.value) {
@@ -100,6 +110,11 @@ async function submit() {
     router.push({ path: '/login', query: { redirect: '/eat' } })
     return
   }
+  if (visibility.value === 'public' && !isVerified.value) {
+    visibility.value = 'private'
+    toast('完成学号核验后才能公开到社区，已存为私密记录')
+  }
+
   busy.value = true
   try {
     const res = await addCheckin({
@@ -180,13 +195,21 @@ async function submit() {
           <button class="chip" :class="{ active: visibility === 'private' }" @click="visibility = 'private'">
             仅自己可见
           </button>
-          <button class="chip" :class="{ active: visibility === 'public' }" @click="visibility = 'public'">
+          <button
+            class="chip"
+            :class="{ active: visibility === 'public', disabled: !isVerified }"
+            :aria-disabled="!isVerified"
+            @click="pickPublic"
+          >
             公开到社区
           </button>
         </div>
       </div>
       <p class="scope-tip">
         私密记录不会出现在社区，但<strong>一样计入你的口味偏好</strong>。
+      </p>
+      <p v-if="!isVerified" class="scope-tip warn">
+        完成学号核验后才能公开到社区，现在只能记成私密。
       </p>
 
       <div class="foot">
@@ -205,6 +228,15 @@ async function submit() {
 </template>
 
 <style scoped>
+.chip.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.scope-tip.warn {
+  color: #b4453c;
+}
+
 .head {
   padding: 4px 0 18px;
 }

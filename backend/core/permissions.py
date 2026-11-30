@@ -31,3 +31,17 @@ def ensure_can_publish(user) -> User:
     if user.is_muted:
         raise ApiError(BANNED, "你正在禁言中，暂时不能发布内容")
     return user
+
+
+def ensure_can_record_private(user) -> User:
+    """记私密记录：只要登录 + 未被封禁/禁言，**不要求核验**。
+
+    私密记录不对外展示，所以未核验的同学也能攒自己的口味数据；
+    要发到社区（public）时再单独要求核验。
+    """
+    ensure_authenticated(user)
+    if user.is_banned:
+        raise ApiError(BANNED, "该账号已被封禁，无法操作")
+    if user.is_muted:
+        raise ApiError(BANNED, "你正在禁言中，暂时不能发布内容")
+    return user
