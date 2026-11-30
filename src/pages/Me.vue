@@ -43,12 +43,24 @@ const name = ref('')
 const college = ref('')
 
 // 每格都能点：跳到对应的列表去看详情
-const stats = computed(() => [
-  { label: '打卡', value: ui.checkins.length, to: '/checkin?scope=mine' },
-  { label: '收藏', value: favs.value.length, anchor: '#favorites' },
-  { label: '点赞', value: Object.keys(ui.likes || {}).length + likedCount.value, to: '/checkin?filter=liked' },
-  { label: '投票', value: ui.votes.length, to: '/vote' },
-])
+// 四个数字都是「我的」，没登录时一律显示 0——
+// 否则会把别处加载的公开列表（广场）当成自己的数据。
+const stats = computed(() => {
+  if (!isLoggedIn.value) {
+    return [
+      { label: '打卡', value: 0 },
+      { label: '收藏', value: 0 },
+      { label: '点赞', value: 0 },
+      { label: '投票', value: 0 },
+    ]
+  }
+  return [
+    { label: '打卡', value: ui.checkins.length, to: '/checkin?scope=mine' },
+    { label: '收藏', value: favs.value.length, anchor: '#favorites' },
+    { label: '点赞', value: Object.keys(ui.likes || {}).length + likedCount.value, to: '/checkin?filter=liked' },
+    { label: '投票', value: ui.votes.length, to: '/vote' },
+  ]
+})
 
 // 收藏在本页，滚过去就行；其余跳到对应页面
 function goStat(s) {
