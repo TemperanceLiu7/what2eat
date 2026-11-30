@@ -109,6 +109,12 @@ async function loadList() {
   listLoading.value = true
   try {
     await loadCheckins(filterParams(activeFilter.value))
+    // 旧版后端不认识 liked / favorited 参数，会把全部公开打卡返回，
+    // 看起来就像「大家的点赞收藏混在一起」。这里提示一句，别让人误会。
+    const first = ui.checkins[0]
+    if (activeFilter.value !== 'all' && first && !('likes' in first)) {
+      toast('后端版本较旧，这个筛选要等后端更新后才准确')
+    }
   } catch (err) {
     toast(err?.message || '打卡列表加载失败')
   } finally {
