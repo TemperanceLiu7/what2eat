@@ -1,4 +1,4 @@
-﻿"""业务视图。
+"""业务视图。
 
 统一约定：
 - 成功走 ``ok(data, message)``，失败 ``raise ApiError(code, message)``；
@@ -334,7 +334,14 @@ class RandomDishView(APIView):
             "权重 = 1 + (likes + favorites) × 0.06；已登录用户排除自己最近 4 条打卡里的菜品。"
             "该来源没有菜品时返回 404（前端视为「没抽到」）。"
         ),
-        parameters=[SOURCE_PARAM],
+        parameters=[
+            SOURCE_PARAM,
+            OpenApiParameter(
+                "exclude",
+                OpenApiTypes.STR,
+                description="额外要避开的菜品 ID，逗号分隔（前端「最近摇到」里用户手动恢复的除外）",
+            ),
+        ],
         responses={200: ENVELOPE, 400: FAIL_ENVELOPE, 404: FAIL_ENVELOPE},
     )
     def get(self, request):
@@ -361,6 +368,14 @@ class RandomDishView(APIView):
                 .values_list("dish_id", flat=True)[:recent_limit]
             )
         recent_set = set(recent_ids)
+
+        # 前端「最近摇到」列表里没被手动恢复的菜，也一起避开
+        raw_exclude = (request.query_params.get("exclude") or "").strip()
+        if raw_exclude:
+            for piece in raw_exclude.split(","):
+                piece = piece.strip()
+                if piece.isdigit():
+                    recent_set.add(int(piece))
 
         candidates = [d for d in pool if d.id not in recent_set] or pool
 
@@ -453,6 +468,33 @@ class DishListView(EnvelopeListView):
 # ---------------------------------------------------------------------------
 # 打卡
 # ---------------------------------------------------------------------------
+class CheckinDetailView(APIView):
+    """删除自己发的打卡。别人的打卡不能删（管理员走 /admin/）。"""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["打卡"],
+        summary="删除打卡（只能删自己的）",
+        responses={200: ENVELOPE, 401: FAIL_ENVELOPE, 403: FAIL_ENVELOPE, 404: FAIL_ENVELOPE},
+    )
+    def delete(self, request, pk: int):
+        user = ensure_authenticated(request.user)
+        checkin = Checkin.objects.filter(pk=pk).first()
+        if checkin is None:
+            raise ApiError(NOT_FOUND, "打卡不存在或已被删除")
+        if checkin.user_id != user.id and not user.is_staff:
+            raise ApiError(FORBIDDEN, "只能删除自己的打卡")
+
+        # 连带清掉这条打卡上的点赞 / 收藏 / 举报，避免留下孤儿数据
+        Checkin.objects.filter(pk=checkin.pk).delete()
+        Like.objects.filter(target_type=TargetType.CHECKIN, target_id=pk).delete()
+        Favorite.objects.filter(target_type=TargetType.CHECKIN, target_id=pk).delete()
+        Report.objects.filter(target_type=TargetType.CHECKIN, target_id=pk).delete()
+
+        return ok({"id": pk}, "打卡已删除")
+
+
 class CheckinListCreateView(EnvelopeListView):
     """GET 打卡广场（匿名可看）/ POST 发布打卡（需已核验且未禁言）。"""
 
@@ -470,6 +512,8 @@ class CheckinListCreateView(EnvelopeListView):
             OpenApiParameter("mine", OpenApiTypes.BOOL, description="true 只看自己的"),
             OpenApiParameter("dish", OpenApiTypes.INT, description="按菜品 ID 过滤"),
             OpenApiParameter("search", OpenApiTypes.STR, description="按内容搜索"),
+            OpenApiParameter("liked", OpenApiTypes.BOOL, description="true 只看我点赞过的"),
+            OpenApiParameter("favorited", OpenApiTypes.BOOL, description="true 只看我收藏的"),
             *PAGINATION_PARAMS,
         ],
         responses={200: ENVELOPE, 401: FAIL_ENVELOPE},
@@ -490,6 +534,16 @@ class CheckinListCreateView(EnvelopeListView):
             # 社区板块：只看公开的；私密打卡不进广场，也不可被举报
             queryset = queryset.filter(visibility=Checkin.Visibility.PUBLIC)
 
+        # 「我点赞过的」「我收藏的」：先取 id 集合再过滤（数据量小，够用）
+        for flag, model in (("liked", Like), ("favorited", Favorite)):
+            if (request.query_params.get(flag) or "").lower() in {"1", "true", "yes"}:
+                if not request.user.is_authenticated:
+                    raise ApiError(UNAUTHORIZED, "请先登录", 401)
+                ids = model.objects.filter(
+                    user=request.user, target_type=TargetType.CHECKIN
+                ).values_list("target_id", flat=True)
+                queryset = queryset.filter(id__in=list(ids))
+
         dish_id = request.query_params.get("dish") or request.query_params.get("dish_id")
         if dish_id:
             queryset = queryset.filter(dish_id=dish_id)
@@ -505,6 +559,11 @@ class CheckinListCreateView(EnvelopeListView):
         if request.user.is_authenticated and ids:
             context["liked_checkin_ids"] = set(
                 Like.objects.filter(
+                    user=request.user, target_type=TargetType.CHECKIN, target_id__in=ids
+                ).values_list("target_id", flat=True)
+            )
+            context["favorited_checkin_ids"] = set(
+                Favorite.objects.filter(
                     user=request.user, target_type=TargetType.CHECKIN, target_id__in=ids
                 ).values_list("target_id", flat=True)
             )
@@ -525,9 +584,12 @@ class CheckinListCreateView(EnvelopeListView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        title = (data.get("title") or "").strip()[:64]
         content = (data.get("content") or "").strip()
-        if not content:
-            raise ApiError(INVALID_DATA, "写点什么再发布吧")
+        dish_name = (data.get("dish_name") or "").strip()[:64]
+        # 标题 / 描述 / 菜名 任意一个都行；标题为空时用菜名兜底当标题
+        if not title and not content and not dish_name:
+            raise ApiError(INVALID_DATA, "标题和描述至少写一个吧")
         if len(content) > 500:
             raise ApiError(INVALID_DATA, "打卡内容最多 500 字")
 
@@ -537,9 +599,10 @@ class CheckinListCreateView(EnvelopeListView):
 
         checkin = Checkin(
             user=user,
+            title=title or dish_name,
             content=content,
             dish=dish,
-            dish_name=(data.get("dish_name") or "").strip()[:64],
+            dish_name=dish_name,
             visibility=data.get("visibility") or Checkin.Visibility.PUBLIC,
         )
         if image_file is not None:
@@ -621,6 +684,11 @@ class ToggleLikeView(APIView):
                 likes_count = (
                     Dish.objects.filter(pk=target_id).values_list("likes", flat=True).first()
                 )
+            else:
+                # 打卡等目标没有计数列，实时数一下；前端就不用自己加减
+                likes_count = Like.objects.filter(
+                    target_type=target_type, target_id=target_id
+                ).count()
 
         return ok(
             {
@@ -680,6 +748,10 @@ class ToggleFavoriteView(APIView):
                     .values_list("favorites", flat=True)
                     .first()
                 )
+            else:
+                favorites_count = Favorite.objects.filter(
+                    target_type=target_type, target_id=target_id
+                ).count()
 
         return ok(
             {
@@ -713,7 +785,9 @@ class FavoriteListView(EnvelopeListView):
     )
     def get(self, request):
         queryset = Favorite.objects.filter(user=request.user).order_by("-created_at", "-id")
-        target_type = (request.query_params.get("target_type") or "").strip()
+        # 默认只给「菜品收藏」——「我的收藏」那一栏是按菜品卡片渲染的，
+        # 混进打卡会出现没有名字的空卡片。要看打卡收藏显式传 target_type=checkin。
+        target_type = (request.query_params.get("target_type") or "dish").strip()
         if target_type in TargetType.values:
             queryset = queryset.filter(target_type=target_type)
 
@@ -745,6 +819,33 @@ class FavoriteListView(EnvelopeListView):
                         }
                     )
                     continue
+            if fav.target_type == TargetType.CHECKIN:
+                checkin = (
+                    Checkin.objects.select_related("user", "dish")
+                    .filter(pk=fav.target_id)
+                    .first()
+                )
+                if checkin is not None:
+                    items.append(
+                        {
+                            "target_type": fav.target_type,
+                            "target_id": fav.target_id,
+                            "favorite_id": fav.id,
+                            "favoritedAt": favorited_at,
+                            "id": checkin.id,
+                            "name": checkin.dish.name if checkin.dish_id else "打卡",
+                            "content": checkin.content,
+                            "who": checkin.user.name or checkin.user.username,
+                            "image": (
+                                request.build_absolute_uri(checkin.image.url)
+                                if checkin.image
+                                else ""
+                            ),
+                            "dish": None,
+                        }
+                    )
+                    continue
+
             items.append(
                 {
                     "target_type": fav.target_type,

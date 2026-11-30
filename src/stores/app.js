@@ -184,10 +184,10 @@ export async function logout() {
 // 列表
 // ---------------------------------------------------------------------------
 
-export async function loadCheckins(scope) {
+export async function loadCheckins(filter) {
   ui.loading = true
   try {
-    ui.checkins = await api.listCheckins(scope)
+    ui.checkins = await api.listCheckins(filter)
   } finally {
     ui.loading = false
   }
@@ -208,10 +208,10 @@ export async function loadPreferences() {
   return ui.preferences
 }
 
-export async function loadVotes() {
+export async function loadVotes(filter) {
   ui.loading = true
   try {
-    ui.votes = await api.listVotes()
+    ui.votes = await api.listVotes(filter)
   } finally {
     ui.loading = false
   }
@@ -239,6 +239,7 @@ export function pushEaten(dish) {
     name: dish.name,
     emoji: dish.emoji || '🍽️',
     price: dish.price,
+    avoid: true, // 默认参与「摇一摇避开」
   }
   ui.eaten = [item, ...ui.eaten.filter((e) => e.id !== dish.id)].slice(0, 12)
   try {
@@ -248,6 +249,23 @@ export function pushEaten(dish) {
   }
 }
 
+/** 只返回仍要避开的菜；用户在「最近摇到」里点了「不再避开」的会被排除 */
 function eatenDishIds() {
-  return ui.eaten.map((e) => e.dishId)
+  return ui.eaten.filter((e) => e.avoid !== false).map((e) => e.dishId)
 }
+
+/** 切换某道菜是否参与避开 */
+export function setEatenAvoid(dishId, avoid = true) {
+  const target = ui.eaten.find((e) => e.dishId === dishId || e.id === dishId)
+  if (!target) return
+  if (avoid) delete target.avoid
+  else target.avoid = false
+  try {
+    localStorage.setItem(EATEN_KEY, JSON.stringify(ui.eaten))
+  } catch {
+    /* ignore */
+  }
+  return target
+}
+
+export { eatenDishIds }

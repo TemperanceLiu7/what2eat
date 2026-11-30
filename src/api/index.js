@@ -1,4 +1,4 @@
-import { ApiError, clearTokens, get, post, setTokens } from './client'
+import { ApiError, clearTokens, del, get, post, setTokens } from './client'
 import { messageOf } from './errors'
 
 /**
@@ -69,9 +69,13 @@ const http = {
   },
 
   // 该来源下没有菜时后端可能回 404，对页面来说就是「没抽到」，返回 null 更顺手
-  async pickRandom(source = 'all') {
+  async pickRandom(source = 'all', exclude = []) {
     try {
-      const res = await get('/dishes/random/', { source })
+      const ids = Array.isArray(exclude) ? exclude.filter(Boolean) : []
+      const res = await get('/dishes/random/', {
+        source,
+        ...(ids.length ? { exclude: ids.join(',') } : {}),
+      })
       return res.data?.dish || res.data || null
     } catch (err) {
       if (err?.status === 404) return null
@@ -90,14 +94,15 @@ const http = {
   },
 
   async favoriteDishes() {
-    const res = await get('/favorites/')
+    // 只要菜品收藏：打卡收藏混进来会渲染成没有名字的空卡片
+    const res = await get('/favorites/', { target_type: 'dish' })
     const list = res.data?.items || res.data
-    return Array.isArray(list) ? list : []
+    return (Array.isArray(list) ? list : []).filter((d) => d && d.name)
   },
 
-  addCheckin({ content, image, dishName, visibility } = {}) {
+  addCheckin({ title, content, image, dishName, visibility } = {}) {
     return asResult(() =>
-      post('/checkins/', { content, image, dish_name: dishName, visibility }),
+      post('/checkins/', { title, content, image, dish_name: dishName, visibility }),
     )
   },
 
@@ -122,8 +127,20 @@ const http = {
     )
   },
 
-  async listCheckins(scope) {
-    const res = await get('/checkins/', scope === 'mine' ? { scope: 'mine' } : {})
+  async deleteCheckin(id) {
+    const res = await del(`/checkins/${encodeURIComponent(id)}/`)
+    return res.data || { id }
+  },
+
+  async listCheckins(filter) {
+    // 兼容三种用法：listCheckins()、listCheckins('mine')、listCheckins({ liked: 1 })
+    let params = {}
+    if (typeof filter === 'string') {
+      if (filter === 'mine') params = { scope: 'mine' }
+    } else if (filter && typeof filter === 'object') {
+      params = { ...filter }
+    }
+    const res = await get('/checkins/', params)
     const list = res.data?.items || res.data
     return Array.isArray(list) ? list : []
   },
@@ -142,8 +159,15 @@ const http = {
     return res.data || {}
   },
 
-  async listVotes() {
-    const res = await get('/votes/')
+  async listVotes(filter) {
+    // listVotes()、listVotes('mine')、listVotes({ mine: 1 }) 都支持
+    let params = {}
+    if (typeof filter === 'string') {
+      if (filter === 'mine') params = { mine: 1 }
+    } else if (filter && typeof filter === 'object') {
+      params = { ...filter }
+    }
+    const res = await get('/votes/', params)
     const list = res.data?.items || res.data
     return Array.isArray(list) ? list : []
   },
@@ -185,7 +209,7 @@ const impl = http
 export const verifyStudent = (params) => impl.verifyStudent(params)
 export const login = (params) => impl.login(params)
 export const register = (params) => impl.register(params)
-export const pickRandom = (source) => impl.pickRandom(source)
+export const pickRandom = (source, exclude) => impl.pickRandom(source, exclude)
 export const toggleLike = (targetType, targetId) => impl.toggleLike(targetType, targetId)
 export const toggleFavorite = (targetType, targetId) => impl.toggleFavorite(targetType, targetId)
 export const favoriteDishes = () => impl.favoriteDishes()
@@ -194,9 +218,10 @@ export const createVote = (params) => impl.createVote(params)
 export const castVote = (voteId, option) => impl.castVote(voteId, option)
 export const requestReview = (voteId) => impl.requestReview(voteId)
 export const listCheckins = (scope) => impl.listCheckins(scope)
+export const deleteCheckin = (id) => impl.deleteCheckin(id)
 export const recognizeImage = (image) => impl.recognizeImage(image)
 export const loadPreferences = () => impl.loadPreferences()
-export const listVotes = () => impl.listVotes()
+export const listVotes = (filter) => impl.listVotes(filter)
 export const listDishes = (params) => impl.listDishes(params)
 export const logout = () => impl.logout()
 export const report = (params) => impl.report(params)

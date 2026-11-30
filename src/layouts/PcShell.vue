@@ -13,7 +13,6 @@ const active = computed(() => route.path)
     <header class="pc-header">
       <div class="pc-header-inner">
         <router-link to="/" class="brand">
-          <span class="brand-mark">吃</span>
           <span class="brand-name">今天吃什么</span>
         </router-link>
 

@@ -140,14 +140,11 @@ async function review(v) {
     <section class="list">
       <article v-for="v in ui.votes" :key="v.id" class="card vote-card">
         <header class="vote-head">
-          <h3>
-            <span v-if="v.isReview || v.reviewOf" class="review-tag">复审</span>
-            {{ v.title }}
-          </h3>
+          <h3>{{ v.title }}</h3>
           <span class="badge" :class="v.status">{{ voteStatusText(v) }}</span>
         </header>
 
-        <p v-if="v.reviewOf" class="review-from">由投票 #{{ v.reviewOf }} 复审而来，参与人数扩大到 {{ v.targetCount }} 人</p>
+        <p v-if="v.reviewOf" class="review-from">参与人数扩大到 {{ v.targetCount }} 人</p>
 
         <p v-if="v.target" class="vote-target">{{ v.target }}</p>
 

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { fmtTime } from '@/utils/format'
 import { isLoggedIn, loadCheckins, loadPreferences, ui } from '@/stores/app'
+import { deleteCheckin } from '@/api'
 import { toast } from '@/composables/useToast'
 
 const router = useRouter()
@@ -10,6 +11,35 @@ const loading = ref(false)
 
 const pref = computed(() => ui.preferences || {})
 const mine = computed(() => ui.checkins || [])
+
+/**
+ * 描述那行要不要显示：
+ * - 没写描述 → 不显示
+ * - 标题 / 菜名都没有时，content 本身就是列表标题，再显示一遍就是重复
+ * - 描述跟标题一样（旧数据自动填过）→ 不显示
+ */
+function showDesc(c) {
+  const text = (c.content || '').trim()
+  if (!text) return false
+  const head = (c.title || c.dishName || '').trim()
+  if (!head) return false
+  return text !== head
+}
+
+async function removeRecord(r) {
+  const yes =
+    typeof window !== 'undefined' && window.confirm
+      ? window.confirm('删除这条记录？删了就找不回来了')
+      : true
+  if (!yes) return
+  try {
+    await deleteCheckin(r.id)
+    await loadCheckins('mine')
+    toast('记录已删除')
+  } catch (err) {
+    toast(err?.message || '删除失败')
+  }
+}
 
 onMounted(async () => {
   if (!isLoggedIn.value) return
@@ -45,7 +75,7 @@ const entries = [
 <template>
   <div class="page personal">
     <section class="head">
-      <h1>{{ isLoggedIn ? (ui.user?.name || ui.user?.username || '同学') + '，吃点什么？' : '吃点什么？' }}</h1>
+      <h1>{{ isLoggedIn ? (ui.user?.username || '同学') + '，吃点什么？' : '吃点什么？' }}</h1>
     </section>
 
     <!-- 未登录提示 -->
@@ -122,11 +152,14 @@ const entries = [
         <img v-if="c.image" :src="c.image" class="thumb" alt="" />
         <div class="item-body">
           <div class="item-head">
-            <span class="name">{{ c.dishName || c.content }}</span>
+            <span class="name">{{ c.title || c.dishName || c.content }}</span>
             <span v-if="c.visibility === 'private'" class="lock">仅自己</span>
           </div>
-          <p class="muted">{{ c.who }} · {{ fmtTime(c.at) }}</p>
-          <p v-if="c.content && c.dishName" class="text">{{ c.content }}</p>
+          <p class="muted">@{{ c.user?.username || c.who }} · {{ fmtTime(c.at) }}</p>
+          <p v-if="showDesc(c)" class="text">{{ c.content }}</p>
+          <div class="item-actions">
+            <button class="del" @click="removeRecord(c)">删除</button>
+          </div>
         </div>
       </article>
     </section>
@@ -134,6 +167,28 @@ const entries = [
 </template>
 
 <style scoped>
+.item-actions {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+}
+
+.del {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.del:hover {
+  color: #b4453c;
+  text-decoration: underline;
+}
+
 .head {
   padding: 4px 0 18px;
 }
@@ -280,7 +335,18 @@ h1 {
 }
 
 .top {
-  margin-top: 6px;
+  margin-top: 10px;
+}
+
+.top .label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.top .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .tag {
@@ -310,9 +376,10 @@ h1 {
 }
 
 .item {
+  position: relative;
   display: flex;
   gap: 12px;
-  padding: 12px;
+  padding: 12px 64px 12px 12px; /* 右边留出「删除」的位置 */
   margin-bottom: 10px;
 }
 
