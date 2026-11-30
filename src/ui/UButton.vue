@@ -62,7 +62,7 @@ const elSize = computed(() =>
  * 两个组件库各覆盖一次，保证同一按钮在 PC / 手机上一模一样。
  */
 .u-btn {
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   font-weight: 500;
   letter-spacing: 0.02em;
   border-radius: var(--radius-sm);

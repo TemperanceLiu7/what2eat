@@ -6,7 +6,6 @@ import { isLoggedIn, isVerified } from '@/stores/app'
   <div class="shell mobile">
     <header class="m-header">
       <router-link to="/" class="m-brand">
-        <span class="m-mark">吃</span>
         <span>今天吃什么</span>
       </router-link>
       <router-link :to="isLoggedIn ? '/me' : '/login'" class="m-user">

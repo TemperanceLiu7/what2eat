@@ -309,6 +309,16 @@ p {
   margin: 0;
 }
 
+.van-button,
+.van-dialog__confirm,
+.van-dialog__cancel,
+.van-picker__confirm,
+.van-picker__cancel,
+.el-button,
+.el-dialog__footer .el-button {
+  font-family: var(--font-body);
+}
+
 button {
   font-family: inherit;
   cursor: pointer;
