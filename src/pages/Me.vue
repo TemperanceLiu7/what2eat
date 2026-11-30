@@ -200,6 +200,7 @@ async function doLogout() {
       </div>
 
       <template v-else>
+        <p v-if="favs.length" class="fav-sub">收藏的菜品</p>
         <div class="fav-list">
           <div v-for="d in favs" :key="d.id" class="card fav-item">
             <span class="fav-emoji">{{ d.emoji }}</span>

@@ -1289,7 +1289,12 @@ class PreferencesView(APIView):
         categories = Counter()
         sources = Counter()
         for c in items:
-            name = c.dish.name if c.dish_id else (c.dish_name or "").strip()
+            # 名字优先级：关联菜品 → 填的菜名 → 标题
+            # 只写了标题的打卡（比如在打卡广场手写的）也要算进「常吃」
+            name = ""
+            if c.dish_id:
+                name = c.dish.name
+            name = name or (c.dish_name or "").strip() or (c.title or "").strip()
             if name:
                 names[name] += 1
             if c.dish_id and c.dish.category:
