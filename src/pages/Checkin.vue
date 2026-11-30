@@ -221,8 +221,8 @@ async function submit() {
         </label>
 
         <div class="upload-side">
-          <UField v-model="title" placeholder="标题，比如：三食堂牛肉面" />
-          <UField v-model="content" textarea :rows="3" placeholder="描述，可选：味道怎么样？" />
+          <UField v-model="title" placeholder="标题" />
+          <UField v-model="content" textarea :rows="3" placeholder="味道怎么样？" />
         </div>
       </div>
 
@@ -315,6 +315,12 @@ async function submit() {
   grid-template-columns: 200px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+}
+
+.upload-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .picker {
