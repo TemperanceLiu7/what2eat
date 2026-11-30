@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { toggleFavorite } from '@/api'
+import { listCheckins, toggleFavorite } from '@/api'
 import {
   bindStudent,
   isLoggedIn,
@@ -21,16 +21,43 @@ import ThemeSwitcher from '@/ui/ThemeSwitcher.vue'
 
 const router = useRouter()
 
+// 「点赞」这一格统计的是「我赞过的打卡」，需要单独查一次
+const likedCount = ref(0)
+
+async function loadLikedCount() {
+  if (!isLoggedIn.value) {
+    likedCount.value = 0
+    return
+  }
+  try {
+    const list = await listCheckins({ liked: 1 })
+    likedCount.value = list.length
+  } catch {
+    likedCount.value = 0
+  }
+}
+
 const sid = ref('')
 const name = ref('')
 const college = ref('')
 
+// 每格都能点：跳到对应的列表去看详情
 const stats = computed(() => [
-  { label: '打卡', value: ui.checkins.length },
-  { label: '收藏', value: Object.keys(ui.favorites).length },
-  { label: '点赞', value: Object.keys(ui.likes).length },
-  { label: '投票', value: ui.votes.length },
+  { label: '打卡', value: ui.checkins.length, to: '/checkin?scope=mine' },
+  { label: '收藏', value: favs.value.length, anchor: '#favorites' },
+  { label: '点赞', value: Object.keys(ui.likes || {}).length + likedCount.value, to: '/checkin?filter=liked' },
+  { label: '投票', value: ui.votes.length, to: '/vote' },
 ])
+
+// 收藏在本页，滚过去就行；其余跳到对应页面
+function goStat(s) {
+  if (s.anchor) {
+    const el = document.querySelector(s.anchor)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  if (s.to) router.push(s.to)
+}
 
 const favs = computed(() => ui.favoriteList || [])
 
@@ -40,10 +67,13 @@ const passing = computed(() => ui.votes.filter((v) => v.status === 'passed').len
 
 async function refreshAll() {
   if (!isLoggedIn.value) return
-  await Promise.allSettled([loadCheckins(), loadVotes(), loadFavorites()])
+  await Promise.allSettled([loadCheckins('mine'), loadVotes(), loadFavorites()])
 }
 
-onMounted(refreshAll)
+onMounted(async () => {
+  await refreshAll()
+  await loadLikedCount()
+})
 
 async function doVerify() {
   if (!isLoggedIn.value) {
@@ -82,7 +112,7 @@ async function doLogout() {
     <h1 class="me-title">我的</h1>
 
     <!-- 收藏 -->
-    <section class="block">
+    <section id="favorites" class="block">
       <div class="section-head">
         <h2>我的收藏</h2>
         <span class="sub">{{ favs.length }} 个</span>
@@ -106,10 +136,16 @@ async function doLogout() {
 
     <!-- 数据统计 -->
     <section class="stats">
-      <div v-for="s in stats" :key="s.label" class="stat">
+      <button
+        v-for="s in stats"
+        :key="s.label"
+        class="stat"
+        :class="{ clickable: s.to || s.anchor }"
+        @click="goStat(s)"
+      >
         <span class="stat-value">{{ s.value }}</span>
         <span class="stat-label">{{ s.label }}</span>
-      </div>
+      </button>
     </section>
 
     <p v-if="ui.votes.length" class="muted pass-tip">
@@ -281,13 +317,26 @@ async function doLogout() {
 
 .stat {
   background: #fff;
+  border: none;
+  font-family: inherit;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   padding: 14px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  text-align: center;
   gap: 2px;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.stat.clickable {
+  cursor: pointer;
+}
+
+.stat.clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
 }
 
 .stat-emoji {

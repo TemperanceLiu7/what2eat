@@ -12,6 +12,15 @@ import ReportDialog from '@/components/ReportDialog.vue'
 
 const router = useRouter()
 
+// 时间线过滤器：全部 / 我的 / 我赞过的 / 我收藏的
+const filters = [
+  { key: 'all', label: '全部' },
+  { key: 'mine', label: '我的' },
+  { key: 'liked', label: '我赞过' },
+  { key: 'favorited', label: '我收藏' },
+]
+const activeFilter = ref('all')
+
 const content = ref('')
 const image = ref('')
 const dishName = ref('')
@@ -72,7 +81,7 @@ async function remove(c) {
   if (!yes) return
   try {
     await deleteCheckin(c.id)
-    await loadCheckins()
+    await loadList()
     toast('打卡已删除')
   } catch (err) {
     toast(err?.message || '删除失败')
@@ -89,15 +98,40 @@ const canSubmit = computed(() => verified.value && content.value.trim().length >
 // 从最近摇到的菜里挑一个做关联，比下拉框更快（纯本地 UI 状态）
 const quick = computed(() => ui.eaten.slice(0, 4))
 
-onMounted(async () => {
+function filterParams(key) {
+  if (key === 'mine') return { scope: 'mine' }
+  if (key === 'liked') return { liked: 1 }
+  if (key === 'favorited') return { favorited: 1 }
+  return {}
+}
+
+async function loadList() {
   listLoading.value = true
   try {
-    await loadCheckins()
+    await loadCheckins(filterParams(activeFilter.value))
   } catch (err) {
     toast(err?.message || '打卡列表加载失败')
   } finally {
     listLoading.value = false
   }
+}
+
+async function switchFilter(key) {
+  if (key !== 'all' && !isLoggedIn.value) {
+    toast('请先登录')
+    router.push({ path: '/login', query: { redirect: '/checkin' } })
+    return
+  }
+  activeFilter.value = key
+  await loadList()
+}
+
+onMounted(async () => {
+  const q = router.currentRoute.value.query
+  if (q.scope === 'mine') activeFilter.value = 'mine'
+  else if (q.filter === 'liked') activeFilter.value = 'liked'
+  else if (q.filter === 'favorited') activeFilter.value = 'favorited'
+  await loadList()
 })
 
 async function onFile(e) {
@@ -195,8 +229,23 @@ async function submit() {
         <span class="sub">{{ ui.checkins.length }} 条</span>
       </div>
 
+      <div class="filter-bar">
+        <button
+          v-for="f in filters"
+          :key="f.key"
+          class="filter-chip"
+          :class="{ active: activeFilter === f.key }"
+          @click="switchFilter(f.key)"
+        >
+          {{ f.label }}
+        </button>
+      </div>
+
       <div v-if="!ui.checkins.length" class="card empty">
-        还没有打卡记录，发第一条吧
+        <template v-if="activeFilter === 'mine'">你还没有发布过打卡</template>
+        <template v-else-if="activeFilter === 'liked'">还没有赞过别人的打卡</template>
+        <template v-else-if="activeFilter === 'favorited'">还没有收藏打卡，看到喜欢的点一下 ☆</template>
+        <template v-else>还没有打卡记录，发第一条吧</template>
       </div>
 
       <article v-for="c in ui.checkins" :key="c.id" class="card checkin-card">
@@ -394,6 +443,38 @@ async function submit() {
 
 .act:hover {
   color: var(--brand);
+}
+
+.filter-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.filter-chip {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.filter-chip.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.filter-chip:hover {
+  color: var(--brand);
+}
+
+.filter-chip.active:hover {
+  color: #fff;
 }
 
 .report-link.danger:hover {

@@ -19,23 +19,45 @@ const env = import.meta.env || {}
 const PROD_API_FALLBACK = 'https://what2eat-api-production.up.railway.app/api'
 const DEV_API_FALLBACK = 'http://127.0.0.1:8000/api'
 
-function resolveBaseUrl() {
-  const fromEnv = String(env.VITE_API_BASE || '').replace(/\/+$/, '')
-  if (fromEnv) return fromEnv
-
-  // 没配 VITE_API_BASE 时按环境给个合理默认值，别让整站直接不可用：
-  // 本机跑 pnpm dev → 打本地 Django；公网部署（Netlify 漏配变量很常见）→ 打线上后端
+const isLocalHost = () => {
   const host = typeof location !== 'undefined' ? location.hostname : ''
-  const isLocal = !host || host === 'localhost' || host === '127.0.0.1'
-  const fallback = isLocal ? DEV_API_FALLBACK : PROD_API_FALLBACK
+  return !host || host === 'localhost' || host === '127.0.0.1'
+}
+
+function resolveBaseUrl() {
+  const raw = String(env.VITE_API_BASE || '').trim().replace(/\/+$/, '')
+
+  // 相对地址（"/api"）在静态托管上等于打自己：Pages / Netlify 会把未知路径
+  // 回退成 index.html，于是拿到 HTML 而不是接口数据。宁可改用兜底地址。
+  if (raw && raw.startsWith('/')) {
+    console.warn(
+      `[api] VITE_API_BASE 配成了相对地址“${raw}”，会请求到前端自己身上。` +
+        '已忽略，改用兜底地址。',
+    )
+  } else if (raw) {
+    return raw
+  }
+
+  // 没配（或配了相对地址）时按环境给个合理默认值，别让整站直接不可用：
+  // 本机开发 → 打本地 Django；公网部署（漏配变量很常见）→ 打线上后端
+  const fallback = isLocalHost() ? DEV_API_FALLBACK : PROD_API_FALLBACK
   console.warn(
-    `[api] 没有配置 VITE_API_BASE，已自动使用 ${fallback}。` +
+    `[api] 没有可用的 VITE_API_BASE，已自动使用 ${fallback}。` +
       '要改地址请设置这个环境变量后重新构建。',
   )
   return fallback
 }
 
-const BASE_URL = resolveBaseUrl()
+// 用 let：运行时如果发现请求打到了静态托管，可以自动切到兜底地址再试一次
+let BASE_URL = resolveBaseUrl()
+
+/** 发现地址明显不对时，切到公网后端（只切一次，避免来回弹跳） */
+function switchToFallback() {
+  if (BASE_URL === PROD_API_FALLBACK || isLocalHost()) return false
+  console.warn(`[api] 请求打到了前端域名，自动改连 ${PROD_API_FALLBACK}`)
+  BASE_URL = PROD_API_FALLBACK
+  return true
+}
 
 /** 统一错误类型：status / code / message 三件套，够页面做提示和分支了 */
 export class ApiError extends Error {
@@ -283,6 +305,11 @@ async function request(path, options = {}) {
   try {
     return await rawRequest(path, options)
   } catch (err) {
+    // 请求打到了前端自己的域名（返回 HTML / 405）：切到兜底地址重试一次
+    if (isApiError(err) && err.code === 'NO_API_BASE' && switchToFallback()) {
+      return rawRequest(path, options)
+    }
+
     const shouldRefresh =
       isApiError(err) && err.status === 401 && options.auth !== false && hasRefreshToken()
     if (!shouldRefresh) {

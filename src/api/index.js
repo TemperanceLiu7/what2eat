@@ -127,8 +127,15 @@ const http = {
     return res.data || { id }
   },
 
-  async listCheckins(scope) {
-    const res = await get('/checkins/', scope === 'mine' ? { scope: 'mine' } : {})
+  async listCheckins(filter) {
+    // 兼容三种用法：listCheckins()、listCheckins('mine')、listCheckins({ liked: 1 })
+    let params = {}
+    if (typeof filter === 'string') {
+      if (filter === 'mine') params = { scope: 'mine' }
+    } else if (filter && typeof filter === 'object') {
+      params = { ...filter }
+    }
+    const res = await get('/checkins/', params)
     const list = res.data?.items || res.data
     return Array.isArray(list) ? list : []
   },

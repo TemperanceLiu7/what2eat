@@ -497,6 +497,8 @@ class CheckinListCreateView(EnvelopeListView):
             OpenApiParameter("mine", OpenApiTypes.BOOL, description="true 只看自己的"),
             OpenApiParameter("dish", OpenApiTypes.INT, description="按菜品 ID 过滤"),
             OpenApiParameter("search", OpenApiTypes.STR, description="按内容搜索"),
+            OpenApiParameter("liked", OpenApiTypes.BOOL, description="true 只看我点赞过的"),
+            OpenApiParameter("favorited", OpenApiTypes.BOOL, description="true 只看我收藏的"),
             *PAGINATION_PARAMS,
         ],
         responses={200: ENVELOPE, 401: FAIL_ENVELOPE},
@@ -516,6 +518,16 @@ class CheckinListCreateView(EnvelopeListView):
         else:
             # 社区板块：只看公开的；私密打卡不进广场，也不可被举报
             queryset = queryset.filter(visibility=Checkin.Visibility.PUBLIC)
+
+        # 「我点赞过的」「我收藏的」：先取 id 集合再过滤（数据量小，够用）
+        for flag, model in (("liked", Like), ("favorited", Favorite)):
+            if (request.query_params.get(flag) or "").lower() in {"1", "true", "yes"}:
+                if not request.user.is_authenticated:
+                    raise ApiError(UNAUTHORIZED, "请先登录", 401)
+                ids = model.objects.filter(
+                    user=request.user, target_type=TargetType.CHECKIN
+                ).values_list("target_id", flat=True)
+                queryset = queryset.filter(id__in=list(ids))
 
         dish_id = request.query_params.get("dish") or request.query_params.get("dish_id")
         if dish_id:

@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { fmtTime } from '@/utils/format'
 import { isLoggedIn, loadCheckins, loadPreferences, ui } from '@/stores/app'
+import { deleteCheckin } from '@/api'
 import { toast } from '@/composables/useToast'
 
 const router = useRouter()
@@ -10,6 +11,21 @@ const loading = ref(false)
 
 const pref = computed(() => ui.preferences || {})
 const mine = computed(() => ui.checkins || [])
+
+async function removeRecord(r) {
+  const yes =
+    typeof window !== 'undefined' && window.confirm
+      ? window.confirm('删除这条记录？删了就找不回来了')
+      : true
+  if (!yes) return
+  try {
+    await deleteCheckin(r.id)
+    await loadCheckins('mine')
+    toast('记录已删除')
+  } catch (err) {
+    toast(err?.message || '删除失败')
+  }
+}
 
 onMounted(async () => {
   if (!isLoggedIn.value) return
@@ -127,6 +143,9 @@ const entries = [
           </div>
           <p class="muted">{{ c.who }} · {{ fmtTime(c.at) }}</p>
           <p v-if="c.content && c.dishName" class="text">{{ c.content }}</p>
+          <div class="item-actions">
+            <button class="del" @click="removeRecord(c)">删除</button>
+          </div>
         </div>
       </article>
     </section>
@@ -134,6 +153,27 @@ const entries = [
 </template>
 
 <style scoped>
+.item-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.del {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.del:hover {
+  color: #b4453c;
+  text-decoration: underline;
+}
+
 .head {
   padding: 4px 0 18px;
 }

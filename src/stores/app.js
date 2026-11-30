@@ -184,10 +184,10 @@ export async function logout() {
 // 列表
 // ---------------------------------------------------------------------------
 
-export async function loadCheckins(scope) {
+export async function loadCheckins(filter) {
   ui.loading = true
   try {
-    ui.checkins = await api.listCheckins(scope)
+    ui.checkins = await api.listCheckins(filter)
   } finally {
     ui.loading = false
   }
