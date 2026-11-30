@@ -24,6 +24,21 @@ const router = useRouter()
 
 // 「点赞」这一格统计的是「我赞过的打卡」，需要单独查一次
 const likedCount = ref(0)
+const favCheckinCount = ref(0)
+
+/** 打卡收藏数：和菜品收藏一起算进「收藏」 */
+async function loadFavCheckinCount() {
+  if (!isLoggedIn.value) {
+    favCheckinCount.value = 0
+    return
+  }
+  try {
+    const list = await listCheckins({ favorited: 1 })
+    favCheckinCount.value = list.length
+  } catch {
+    favCheckinCount.value = 0
+  }
+}
 
 async function loadLikedCount() {
   if (!isLoggedIn.value) {
@@ -56,9 +71,9 @@ const stats = computed(() => {
   }
   return [
     { label: '打卡', value: ui.checkins.length, to: '/checkin?scope=mine' },
-    { label: '收藏', value: favs.value.length, anchor: '#favorites' },
+    { label: '收藏', value: favs.value.length + favCheckinCount.value, anchor: '#favorites' },
     { label: '点赞', value: Object.keys(ui.likes || {}).length + likedCount.value, to: '/checkin?filter=liked' },
-    { label: '投票', value: ui.votes.length, to: '/vote' },
+    { label: '投票', value: myVotes.value.length, to: '/vote' },
   ]
 })
 
@@ -76,7 +91,17 @@ const favs = computed(() => ui.favoriteList || [])
 
 const recent = computed(() => ui.eaten.slice(0, 5))
 
-const passing = computed(() => ui.votes.filter((v) => v.status === 'passed').length)
+/** 只看自己发起的投票：旧后端会忽略 mine 参数，这里按 creator.id 兜底过滤 */
+const myVotes = computed(() => {
+  const me = String(ui.user?.id ?? '')
+  if (!me) return []
+  return (ui.votes || []).filter((v) => {
+    const cid = v.creator?.id
+    return cid == null ? true : String(cid) === me
+  })
+})
+
+const passing = computed(() => myVotes.value.filter((v) => v.status === 'passed').length)
 
 async function refreshAll() {
   if (!isLoggedIn.value) return
@@ -86,6 +111,7 @@ async function refreshAll() {
 onMounted(async () => {
   await refreshAll()
   await loadLikedCount()
+  await loadFavCheckinCount()
 })
 
 function toggleAvoid(d) {
@@ -167,8 +193,8 @@ async function doLogout() {
       </button>
     </section>
 
-    <p v-if="ui.votes.length" class="muted pass-tip">
-      已发起 {{ ui.votes.length }} 个投票，其中 {{ passing }} 个达到「过半同意」。
+    <p v-if="myVotes.length" class="muted pass-tip">
+      已发起 {{ myVotes.length }} 个投票，其中 {{ passing }} 个达到「过半同意」。
     </p>
 
     <!-- 最近摇到 -->

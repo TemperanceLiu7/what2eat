@@ -530,24 +530,46 @@ class CheckinListCreateView(EnvelopeListView):
 
         mine = (request.query_params.get("mine") or "").lower()
         scope = (request.query_params.get("scope") or "").lower()
-        if mine in {"1", "true", "yes"} or scope == "mine":
+        looking_mine = mine in {"1", "true", "yes"} or scope == "mine"
+
+        # 「我点赞过的」「我收藏的」：先取 id 集合，再决定可见范围
+        liked_ids = None
+        favorited_ids = None
+        for flag, model, attr in (
+            ("liked", Like, "liked_ids"),
+            ("favorited", Favorite, "favorited_ids"),
+        ):
+            if (request.query_params.get(flag) or "").lower() in {"1", "true", "yes"}:
+                if not request.user.is_authenticated:
+                    raise ApiError(UNAUTHORIZED, "请先登录", 401)
+                ids = list(
+                    model.objects.filter(
+                        user=request.user, target_type=TargetType.CHECKIN
+                    ).values_list("target_id", flat=True)
+                )
+                if attr == "liked_ids":
+                    liked_ids = ids
+                else:
+                    favorited_ids = ids
+
+        if looking_mine:
             # 个人板块：看自己的全部记录，含 private
             if not request.user.is_authenticated:
                 raise ApiError(UNAUTHORIZED, "请先登录", 401)
             queryset = queryset.filter(user=request.user)
+        elif liked_ids is not None or favorited_ids is not None:
+            # 「我赞过 / 我收藏」里自己发的私密记录也该看得到
+            queryset = queryset.filter(
+                Q(visibility=Checkin.Visibility.PUBLIC) | Q(user=request.user)
+            )
         else:
             # 社区板块：只看公开的；私密打卡不进广场，也不可被举报
             queryset = queryset.filter(visibility=Checkin.Visibility.PUBLIC)
 
-        # 「我点赞过的」「我收藏的」：先取 id 集合再过滤（数据量小，够用）
-        for flag, model in (("liked", Like), ("favorited", Favorite)):
-            if (request.query_params.get(flag) or "").lower() in {"1", "true", "yes"}:
-                if not request.user.is_authenticated:
-                    raise ApiError(UNAUTHORIZED, "请先登录", 401)
-                ids = model.objects.filter(
-                    user=request.user, target_type=TargetType.CHECKIN
-                ).values_list("target_id", flat=True)
-                queryset = queryset.filter(id__in=list(ids))
+        if liked_ids is not None:
+            queryset = queryset.filter(id__in=liked_ids)
+        if favorited_ids is not None:
+            queryset = queryset.filter(id__in=favorited_ids)
 
         dish_id = request.query_params.get("dish") or request.query_params.get("dish_id")
         if dish_id:
