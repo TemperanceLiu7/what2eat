@@ -227,7 +227,7 @@ async function submit() {
       </div>
 
       <div v-if="quick.length" class="quick">
-        <span class="quick-label">关联菜品</span>
+        <span class="quick-label">最近摇到的</span>
         <button
           v-for="d in quick"
           :key="d.id"
