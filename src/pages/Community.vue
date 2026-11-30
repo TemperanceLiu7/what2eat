@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { toggleFavorite, toggleLike } from '@/api'
+import { deleteCheckin, toggleFavorite, toggleLike } from '@/api'
 import { fmtTime } from '@/utils/format'
 import { isLoggedIn, loadCheckins } from '@/stores/app'
 import { toast } from '@/composables/useToast'
@@ -12,6 +12,23 @@ const latest = ref([])
 const loading = ref(false)
 const reportOpen = ref(false)
 const reportTarget = ref(null)
+
+async function remove(c) {
+  if (!isLoggedIn.value) return needLogin()
+  const yes =
+    typeof window !== 'undefined' && window.confirm
+      ? window.confirm('删除这条打卡？删了就找不回来了')
+      : true
+  if (!yes) return
+  try {
+    await deleteCheckin(c.id)
+    const list = await loadCheckins()
+    latest.value = list.slice(0, 3)
+    toast('打卡已删除')
+  } catch (err) {
+    toast(err?.message || '删除失败')
+  }
+}
 
 function showDesc(c) {
   const text = (c.content || '').trim()
@@ -120,7 +137,10 @@ const entries = [
         <div class="item-body">
           <div class="item-head">
             <span class="who">@{{ c.user?.username || c.who }}</span>
-            <span class="muted">{{ fmtTime(c.at) }}</span>
+            <span class="item-meta">
+              <button v-if="c.isMine" class="head-del" @click="remove(c)">删除</button>
+              <span class="muted">{{ fmtTime(c.at) }}</span>
+            </span>
           </div>
           <p v-if="c.title" class="item-title">{{ c.title }}</p>
           <p v-if="showDesc(c)" class="text">{{ c.content }}</p>
@@ -148,6 +168,27 @@ const entries = [
 </template>
 
 <style scoped>
+.item-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.head-del {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.head-del:hover {
+  color: #b4453c;
+  text-decoration: underline;
+}
+
 .item-title {
   font-size: 15px;
   font-weight: 700;

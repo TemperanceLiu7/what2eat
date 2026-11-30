@@ -12,11 +12,18 @@ const loading = ref(false)
 const pref = computed(() => ui.preferences || {})
 const mine = computed(() => ui.checkins || [])
 
-/** 描述为空、或跟菜名重复（早期数据自动填过）就不显示 */
+/**
+ * 描述那行要不要显示：
+ * - 没写描述 → 不显示
+ * - 标题 / 菜名都没有时，content 本身就是列表标题，再显示一遍就是重复
+ * - 描述跟标题一样（旧数据自动填过）→ 不显示
+ */
 function showDesc(c) {
   const text = (c.content || '').trim()
   if (!text) return false
-  return text !== (c.title || c.dishName || '').trim()
+  const head = (c.title || c.dishName || '').trim()
+  if (!head) return false
+  return text !== head
 }
 
 async function removeRecord(r) {
