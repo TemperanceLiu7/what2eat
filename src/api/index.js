@@ -69,9 +69,13 @@ const http = {
   },
 
   // 该来源下没有菜时后端可能回 404，对页面来说就是「没抽到」，返回 null 更顺手
-  async pickRandom(source = 'all') {
+  async pickRandom(source = 'all', exclude = []) {
     try {
-      const res = await get('/dishes/random/', { source })
+      const ids = Array.isArray(exclude) ? exclude.filter(Boolean) : []
+      const res = await get('/dishes/random/', {
+        source,
+        ...(ids.length ? { exclude: ids.join(',') } : {}),
+      })
       return res.data?.dish || res.data || null
     } catch (err) {
       if (err?.status === 404) return null
@@ -155,8 +159,15 @@ const http = {
     return res.data || {}
   },
 
-  async listVotes() {
-    const res = await get('/votes/')
+  async listVotes(filter) {
+    // listVotes()、listVotes('mine')、listVotes({ mine: 1 }) 都支持
+    let params = {}
+    if (typeof filter === 'string') {
+      if (filter === 'mine') params = { mine: 1 }
+    } else if (filter && typeof filter === 'object') {
+      params = { ...filter }
+    }
+    const res = await get('/votes/', params)
     const list = res.data?.items || res.data
     return Array.isArray(list) ? list : []
   },
@@ -198,7 +209,7 @@ const impl = http
 export const verifyStudent = (params) => impl.verifyStudent(params)
 export const login = (params) => impl.login(params)
 export const register = (params) => impl.register(params)
-export const pickRandom = (source) => impl.pickRandom(source)
+export const pickRandom = (source, exclude) => impl.pickRandom(source, exclude)
 export const toggleLike = (targetType, targetId) => impl.toggleLike(targetType, targetId)
 export const toggleFavorite = (targetType, targetId) => impl.toggleFavorite(targetType, targetId)
 export const favoriteDishes = () => impl.favoriteDishes()
@@ -210,7 +221,7 @@ export const listCheckins = (scope) => impl.listCheckins(scope)
 export const deleteCheckin = (id) => impl.deleteCheckin(id)
 export const recognizeImage = (image) => impl.recognizeImage(image)
 export const loadPreferences = () => impl.loadPreferences()
-export const listVotes = () => impl.listVotes()
+export const listVotes = (filter) => impl.listVotes(filter)
 export const listDishes = (params) => impl.listDishes(params)
 export const logout = () => impl.logout()
 export const report = (params) => impl.report(params)

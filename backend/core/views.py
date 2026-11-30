@@ -334,7 +334,14 @@ class RandomDishView(APIView):
             "权重 = 1 + (likes + favorites) × 0.06；已登录用户排除自己最近 4 条打卡里的菜品。"
             "该来源没有菜品时返回 404（前端视为「没抽到」）。"
         ),
-        parameters=[SOURCE_PARAM],
+        parameters=[
+            SOURCE_PARAM,
+            OpenApiParameter(
+                "exclude",
+                OpenApiTypes.STR,
+                description="额外要避开的菜品 ID，逗号分隔（前端「最近摇到」里用户手动恢复的除外）",
+            ),
+        ],
         responses={200: ENVELOPE, 400: FAIL_ENVELOPE, 404: FAIL_ENVELOPE},
     )
     def get(self, request):
@@ -361,6 +368,14 @@ class RandomDishView(APIView):
                 .values_list("dish_id", flat=True)[:recent_limit]
             )
         recent_set = set(recent_ids)
+
+        # 前端「最近摇到」列表里没被手动恢复的菜，也一起避开
+        raw_exclude = (request.query_params.get("exclude") or "").strip()
+        if raw_exclude:
+            for piece in raw_exclude.split(","):
+                piece = piece.strip()
+                if piece.isdigit():
+                    recent_set.add(int(piece))
 
         candidates = [d for d in pool if d.id not in recent_set] or pool
 

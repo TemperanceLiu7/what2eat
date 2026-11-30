@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { SOURCES } from '@/constants/sources'
 import { listDishes, pickRandom, toggleFavorite, toggleLike } from '@/api'
-import { pushEaten, ui } from '@/stores/app'
+import { eatenDishIds, pushEaten, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import { useIsMobile } from '@/composables/useIsMobile'
 import UButton from '@/ui/UButton.vue'
@@ -93,7 +93,7 @@ async function roll() {
   rolling.value = true
   await sleep(520) // 与 CSS 里的 --draw-dur 对齐
   try {
-    const picked = await pickRandom(source.value)
+    const picked = await pickRandom(source.value, eatenDishIds())
     dish.value = picked
     drawSeq.value += 1
     syncFlags(picked)

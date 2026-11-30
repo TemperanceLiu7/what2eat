@@ -13,6 +13,7 @@ import {
   logout,
   mutedUntilText,
   ui,
+  setEatenAvoid,
 } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import UField from '@/ui/UField.vue'
@@ -67,13 +68,19 @@ const passing = computed(() => ui.votes.filter((v) => v.status === 'passed').len
 
 async function refreshAll() {
   if (!isLoggedIn.value) return
-  await Promise.allSettled([loadCheckins('mine'), loadVotes(), loadFavorites()])
+  await Promise.allSettled([loadCheckins('mine'), loadVotes('mine'), loadFavorites()])
 }
 
 onMounted(async () => {
   await refreshAll()
   await loadLikedCount()
 })
+
+function toggleAvoid(d) {
+  const nowAvoid = d.avoid !== false
+  setEatenAvoid(d.dishId ?? d.id, !nowAvoid)
+  toast(nowAvoid ? `「${d.name}」不再避开，还会抽到` : `「${d.name}」重新加入避开`)
+}
 
 async function doVerify() {
   if (!isLoggedIn.value) {
@@ -152,6 +159,28 @@ async function doLogout() {
       已发起 {{ ui.votes.length }} 个投票，其中 {{ passing }} 个达到「过半同意」。
     </p>
 
+    <!-- 最近摇到 -->
+    <section v-if="recent.length" class="block">
+      <div class="section-head">
+        <h2>最近摇到</h2>
+        <span class="sub">随机推荐会自动避开这些</span>
+      </div>
+      <ul class="recent-list card">
+        <li v-for="d in recent" :key="d.id">
+          <span class="r-emoji">{{ d.emoji }}</span>
+          <span class="r-name">{{ d.name }}</span>
+          <span class="muted">{{ d.shop?.name }}</span>
+          <button
+            class="avoid-btn"
+            :class="{ off: d.avoid === false }"
+            @click="toggleAvoid(d)"
+          >
+            {{ d.avoid === false ? '恢复避开' : '不再避开' }}
+          </button>
+        </li>
+      </ul>
+    </section>
+
     <!-- 身份验证 -->
     <section v-if="!isLoggedIn" class="card verify">
       <div class="section-head">
@@ -171,7 +200,7 @@ async function doLogout() {
         <h2>学生身份核验</h2>
       </div>
       <p class="muted">
-        学号、姓名、学院三项与学籍数据一致才能绑定。商家拿不到在读学生的学号，所以进不来。
+        学号、姓名、学院三项与学籍数据一致才能绑定成功。
       </p>
 
       <div class="verify-form">
@@ -195,21 +224,6 @@ async function doLogout() {
         累计被举报 {{ ui.user.reportCount }} 次，请注意发布内容。
       </p>
       <p class="v-id">学号 {{ ui.user?.studentId }}</p>
-    </section>
-
-    <!-- 最近吃过 -->
-    <section v-if="recent.length" class="block">
-      <div class="section-head">
-        <h2>最近摇到</h2>
-        <span class="sub">随机推荐会自动避开这些</span>
-      </div>
-      <ul class="recent-list card">
-        <li v-for="d in recent" :key="d.id">
-          <span class="r-emoji">{{ d.emoji }}</span>
-          <span class="r-name">{{ d.name }}</span>
-          <span class="muted">{{ d.shop?.name }}</span>
-        </li>
-      </ul>
     </section>
 
     <!-- 界面主题 -->
@@ -403,6 +417,29 @@ async function doLogout() {
 .fav-remove:hover {
   color: var(--brand);
   border-color: var(--brand-line);
+}
+
+.avoid-btn {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  flex-shrink: 0;
+}
+
+.avoid-btn:hover {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+
+.avoid-btn.off {
+  color: var(--brand);
+  border-color: var(--brand);
 }
 
 .recent-list {
