@@ -37,7 +37,12 @@ async function submit() {
   const res = await createVote({ title: title.value, target: target.value, targetCount: targetCount.value })
   if (!res.ok) {
     toast(res.message)
-    if (res.code === 'UNVERIFIED') router.push('/login')
+    if (res.code === 'UNVERIFIED') {
+      // 已登录但没核验：引导去核验，别踢回登录页
+      toast('请先完成学号核验')
+      router.push('/me')
+      return
+    }
     return
   }
   toast('投票已发起')

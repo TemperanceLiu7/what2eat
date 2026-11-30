@@ -187,7 +187,12 @@ async function submit() {
     })
     if (!res.ok) {
       toast(res.message)
-      if (res.code === 'UNVERIFIED') router.push('/login')
+      if (res.code === 'UNVERIFIED') {
+        // 已经登录了，只是没核验——别往登录页踢，引导去做核验
+        toast('请先完成学号核验')
+        router.push('/me')
+        return
+      }
       return
     }
     toast('打卡成功')
