@@ -138,7 +138,7 @@ async function submit() {
 
       <div v-else-if="recognized" class="recognize">
         <div v-if="candidates.length" class="candidates">
-          <span class="label">识别结果（点一下换）</span>
+          <span class="label">识别结果（点一下切换）</span>
           <div class="chips">
             <button
               v-for="c in candidates"

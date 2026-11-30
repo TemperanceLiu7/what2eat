@@ -37,7 +37,7 @@ class BaseApiTest(TestCase):
             name="一食堂·三层小炒", type=Shop.Type.CANTEEN, location="东区一食堂 3F"
         )
         cls.night = Shop.objects.create(
-            name="夜市·烤冷面", type=Shop.Type.NIGHT, location="北门夜市"
+            name="小摊·烤冷面", type=Shop.Type.NIGHT, location="北门小摊"
         )
         cls.dish_a = Dish.objects.create(
             shop=cls.canteen, name="牛肉拉面", price="13.00", category="面食",
