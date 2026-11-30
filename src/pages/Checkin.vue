@@ -277,7 +277,10 @@ async function submit() {
         <div class="c-body">
           <div class="c-head">
             <span class="who">@{{ c.user?.username || c.who }}</span>
-            <span class="when">{{ fmtTime(c.at) }}</span>
+            <span class="c-meta">
+              <button v-if="c.isMine" class="head-del" @click="remove(c)">删除</button>
+              <span class="when">{{ fmtTime(c.at) }}</span>
+            </span>
           </div>
           <p v-if="c.title" class="c-title">{{ c.title }}</p>
           <p v-if="showDesc(c)" class="c-text">{{ c.content }}</p>
@@ -289,8 +292,7 @@ async function submit() {
             <button class="act" :class="{ on: c.favorited }" @click="favorite(c)">
               {{ c.favorited ? '★' : '☆' }} {{ c.favorites || 0 }}
             </button>
-            <button v-if="c.isMine" class="report-link danger" @click="remove(c)">删除</button>
-            <button v-else class="report-link" @click="openReport(c)">举报</button>
+            <button v-if="!c.isMine" class="report-link" @click="openReport(c)">举报</button>
           </div>
         </div>
       </article>
@@ -423,9 +425,30 @@ async function submit() {
   font-size: 14px;
 }
 
+.c-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .when {
   font-size: 12px;
   color: var(--muted);
+}
+
+.head-del {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.head-del:hover {
+  color: #b4453c;
+  text-decoration: underline;
 }
 
 .c-title {
