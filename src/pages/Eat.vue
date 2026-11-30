@@ -52,6 +52,16 @@ async function onFile(e) {
 
 async function runRecognize() {
   if (!image.value) return
+
+  // 识别接口需要登录，没登录先提示，别让后端回一句「身份认证信息未提供」
+  if (!isLoggedIn.value) {
+    recognizing.value = false
+    recognized.value = true
+    recognizeNote.value = '登录后可以识别食物'
+    toast('登录后可以识别食物')
+    return
+  }
+
   recognizing.value = true
   recognized.value = false
   candidates.value = []
@@ -69,6 +79,11 @@ async function runRecognize() {
     }
   } catch (err) {
     recognized.value = true
+    if (err?.status === 401) {
+      recognizeNote.value = '登录后可以识别食物'
+      toast('登录后可以识别食物')
+      return
+    }
     recognizeNote.value = err?.message || '识别失败'
     toast('识别失败，手动填一下？')
   } finally {
