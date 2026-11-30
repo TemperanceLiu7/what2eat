@@ -29,7 +29,7 @@ SHOPS: list[dict] = [
     {"name": "三食堂·兰州拉面", "type": Shop.Type.CANTEEN, "location": "南区三食堂 1F"},
     {"name": "西门鸡公煲", "type": Shop.Type.RESTAURANT, "location": "西门美食街"},
     {"name": "阿铭烤肉饭", "type": Shop.Type.TAKEOUT, "location": "外卖 · 约 30 分钟"},
-    {"name": "夜市·烤冷面", "type": Shop.Type.NIGHT, "location": "北门夜市 18:00-23:00"},
+    {"name": "小摊·烤冷面", "type": Shop.Type.NIGHT, "location": "北门小摊 18:00-23:00"},
 ]
 
 # shop 用 SHOPS 下标；字段名对齐 Dish 模型
@@ -61,7 +61,7 @@ DISHES: list[dict] = [
     {"shop": 4, "name": "咖喱牛肉饭", "price": "22.00", "category": "快餐",
      "description": "微辣，咖喱浓", "likes": 31, "favorites": 8},
     {"shop": 5, "name": "烤冷面（加蛋加肠）", "price": "9.00", "category": "小吃",
-     "description": "夜市顶流，排队 5 分钟", "likes": 58, "favorites": 19},
+     "description": "小摊顶流，排队 5 分钟", "likes": 58, "favorites": 19},
     {"shop": 5, "name": "铁板鱿鱼", "price": "15.00", "category": "小吃",
      "description": "现烤，加辣更香", "likes": 26, "favorites": 7},
     {"shop": 5, "name": "炸串拼盘", "price": "12.00", "category": "小吃",

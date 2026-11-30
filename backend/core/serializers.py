@@ -17,7 +17,7 @@ SOURCE_LABELS = {
     Shop.Type.CANTEEN: "食堂",
     Shop.Type.TAKEOUT: "外卖",
     Shop.Type.RESTAURANT: "饭店",
-    Shop.Type.NIGHT: "夜市",
+    Shop.Type.NIGHT: "小摊",
 }
 SHOP_EMOJI = {
     Shop.Type.CANTEEN: "🍚",

@@ -30,6 +30,10 @@ async function remove(c) {
   }
 }
 
+function cardTitle(c) {
+  return (c.title || c.dishName || '').trim() || (c.content || '').trim() || '打卡'
+}
+
 function showDesc(c) {
   const text = (c.content || '').trim()
   if (!text) return false
@@ -136,13 +140,14 @@ const entries = [
         <img v-if="c.image" :src="c.image" class="thumb" alt="" />
         <div class="item-body">
           <div class="item-head">
-            <span class="who">@{{ c.user?.username || c.who }}</span>
+            <span class="item-title">{{ cardTitle(c) }}</span>
             <span class="item-meta">
               <button v-if="c.isMine" class="head-del" @click="remove(c)">删除</button>
+              <button v-else class="head-del" @click="openReport(c)">举报</button>
               <span class="muted">{{ fmtTime(c.at) }}</span>
             </span>
           </div>
-          <p v-if="c.title" class="item-title">{{ c.title }}</p>
+          <p class="who">@{{ c.user?.username || c.who }}</p>
           <p v-if="showDesc(c)" class="text">{{ c.content }}</p>
           <div class="item-foot">
             <span v-if="c.dishName" class="tag">{{ c.dishName }}</span>
@@ -152,7 +157,6 @@ const entries = [
             <button class="act" :class="{ on: c.favorited }" @click="favorite(c)">
               {{ c.favorited ? '★' : '☆' }} {{ c.favorites || 0 }}
             </button>
-            <button v-if="!c.isMine" class="report-link" @click="openReport(c)">举报</button>
           </div>
         </div>
       </article>
@@ -192,7 +196,16 @@ const entries = [
 .item-title {
   font-size: 15px;
   font-weight: 700;
-  margin: 6px 0 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .item-foot {

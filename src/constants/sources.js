@@ -4,5 +4,5 @@ export const SOURCES = [
   { key: 'canteen', label: '食堂', emoji: '🍚' },
   { key: 'takeout', label: '外卖', emoji: '🛵' },
   { key: 'restaurant', label: '饭店', emoji: '🍽️' },
-  { key: 'night', label: '夜市', emoji: '🌙' },
+  { key: 'night', label: '小摊', emoji: '🌙' },
 ]

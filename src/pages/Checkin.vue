@@ -46,6 +46,11 @@ function openReport(c) {
   reportOpen.value = true
 }
 
+/** 卡片第一行：标题优先，其次菜名，兜底用描述 */
+function cardTitle(c) {
+  return (c.title || c.dishName || '').trim() || (c.content || '').trim() || '打卡'
+}
+
 /** 描述为空、或与标题/菜名重复就不显示 */
 function showDesc(c) {
   const text = (c.content || '').trim()
@@ -276,13 +281,14 @@ async function submit() {
         <img v-if="c.image" :src="c.image" class="c-img" alt="打卡图片" />
         <div class="c-body">
           <div class="c-head">
-            <span class="who">@{{ c.user?.username || c.who }}</span>
+            <span class="c-title">{{ cardTitle(c) }}</span>
             <span class="c-meta">
               <button v-if="c.isMine" class="head-del" @click="remove(c)">删除</button>
+              <button v-else class="head-del" @click="openReport(c)">举报</button>
               <span class="when">{{ fmtTime(c.at) }}</span>
             </span>
           </div>
-          <p v-if="c.title" class="c-title">{{ c.title }}</p>
+          <p class="who">@{{ c.user?.username || c.who }}</p>
           <p v-if="showDesc(c)" class="c-text">{{ c.content }}</p>
           <div class="c-foot">
             <span v-if="c.dishName" class="dish-tag">{{ c.dishName }}</span>
@@ -292,7 +298,6 @@ async function submit() {
             <button class="act" :class="{ on: c.favorited }" @click="favorite(c)">
               {{ c.favorited ? '★' : '☆' }} {{ c.favorites || 0 }}
             </button>
-            <button v-if="!c.isMine" class="report-link" @click="openReport(c)">举报</button>
           </div>
         </div>
       </article>
@@ -421,8 +426,9 @@ async function submit() {
 }
 
 .who {
-  font-weight: 600;
-  font-size: 14px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .c-meta {
@@ -455,7 +461,10 @@ async function submit() {
   font-size: 15px;
   font-weight: 700;
   color: var(--ink);
-  margin: 6px 0 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .c-text {
