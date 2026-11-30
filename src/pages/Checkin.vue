@@ -16,8 +16,8 @@ const router = useRouter()
 const filters = [
   { key: 'all', label: '全部' },
   { key: 'mine', label: '我的' },
-  { key: 'liked', label: '我赞过' },
-  { key: 'favorited', label: '我收藏' },
+  { key: 'liked', label: '我的点赞' },
+  { key: 'favorited', label: '我的收藏' },
 ]
 const activeFilter = ref('all')
 

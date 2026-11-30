@@ -196,15 +196,37 @@ async function rawRequest(path, options = {}) {
       try {
         payload = JSON.parse(text)
       } catch {
-        // 期望 JSON 却拿到 HTML：几乎一定是请求打到了静态托管（Netlify/Pages 的 SPA 回退），
-        // 也就是构建时没配 VITE_API_BASE。
+        // 期望 JSON 却拿到 HTML，两种情况要分开报，不然会误导排查方向：
+        // 1) 请求打到了前端自己的域名 → 构建时没配 VITE_API_BASE
+        // 2) 请求确实到了后端，但那个接口不存在（旧版本）→ 后端没部署最新代码
+        const pageHost = typeof location !== 'undefined' ? location.host : ''
+        let sameHost = false
+        try {
+          sameHost = new URL(buildUrl(path, params), pageHost ? `http://${pageHost}` : undefined).host === pageHost
+        } catch {
+          sameHost = false
+        }
+
+        if (sameHost) {
+          console.error(
+            `[api] ${method} ${path} 返回 ${res.status} 但不是 JSON（拿到了 HTML）。` +
+              '说明请求打到了前端自己的域名，构建时没有配置 VITE_API_BASE',
+          )
+          throw new ApiError(
+            '接口返回的是网页而不是数据：前端没有配置后端地址（VITE_API_BASE）',
+            { status: res.status, code: 'NO_API_BASE' },
+          )
+        }
+
         console.error(
-          `[api] ${method} ${path} 返回 ${res.status} 但不是 JSON（拿到了 HTML）。` +
-            '说明请求打到了前端自己的域名，构建时没有配置 VITE_API_BASE',
+          `[api] ${method} ${path} 返回 ${res.status}，后端返回了网页而不是数据。` +
+            '通常说明这个接口在后端还不存在（后端版本比前端旧）',
         )
         throw new ApiError(
-          '接口返回的是网页而不是数据：前端没有配置后端地址（VITE_API_BASE）',
-          { status: res.status, code: 'NO_API_BASE' },
+          res.status === 404
+            ? '这个功能的后端还没更新，需要重新部署后端'
+            : `后端返回了网页（HTTP ${res.status}），多半是接口不存在，请重新部署后端`,
+          { status: res.status, code: 'BACKEND_HTML' },
         )
       }
     } else if ((res.status === 404 || res.status === 405) && !text) {
