@@ -168,9 +168,10 @@ const entries = [
 
 <style scoped>
 .item-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 6px;
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
 }
 
 .del {
@@ -334,7 +335,18 @@ h1 {
 }
 
 .top {
-  margin-top: 6px;
+  margin-top: 10px;
+}
+
+.top .label {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.top .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .tag {
@@ -364,9 +376,10 @@ h1 {
 }
 
 .item {
+  position: relative;
   display: flex;
   gap: 12px;
-  padding: 12px;
+  padding: 12px 64px 12px 12px; /* 右边留出「删除」的位置 */
   margin-bottom: 10px;
 }
 
