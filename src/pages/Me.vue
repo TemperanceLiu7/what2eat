@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { listCheckins, listDishes, toggleFavorite } from '@/api'
+import { listCheckins, listDishes, toggleFavorite, toggleLike } from '@/api'
 import {
   bindStudent,
   isLoggedIn,
@@ -24,9 +24,9 @@ import ThemeSwitcher from '@/ui/ThemeSwitcher.vue'
 const router = useRouter()
 
 // 「点赞」这一格统计的是「我赞过的打卡」，需要单独查一次
-const likedCount = ref(0)
+const likedCheckins = ref([])
+const likedDishes = ref([])
 const favCheckinCount = ref(0)
-const dishLikeCount = ref(0)
 const favCheckins = ref([])
 
 /** 打卡收藏：既算进「收藏」数字，也在收藏区列出来 */
@@ -46,17 +46,38 @@ async function loadFavCheckins() {
   }
 }
 
-/** 菜品点赞数：/dishes/ 会给每个菜带 liked 标记 */
-async function loadDishLikeCount() {
+/** 点赞的菜品：/dishes/ 会给每个菜带 liked 标记 */
+async function loadLikedDishes() {
   if (!isLoggedIn.value) {
-    dishLikeCount.value = 0
+    likedDishes.value = []
     return
   }
   try {
     const list = await listDishes({ pageSize: 100 })
-    dishLikeCount.value = list.filter((d) => d.liked).length
+    likedDishes.value = list.filter((d) => d.liked)
   } catch {
-    dishLikeCount.value = 0
+    likedDishes.value = []
+  }
+}
+
+/** 取消点赞：菜品 / 打卡两种 */
+async function unlikeDish(d) {
+  try {
+    await toggleLike('dish', d.id)
+    await loadLikedDishes()
+    toast('已取消点赞')
+  } catch (err) {
+    toast(err?.message || '操作失败')
+  }
+}
+
+async function unlikeCheckin(c) {
+  try {
+    await toggleLike('checkin', c.id)
+    await loadLikedCheckins()
+    toast('已取消点赞')
+  } catch (err) {
+    toast(err?.message || '操作失败')
   }
 }
 
@@ -71,16 +92,16 @@ async function unfavCheckin(c) {
   }
 }
 
-async function loadLikedCount() {
+/** 点赞的打卡 */
+async function loadLikedCheckins() {
   if (!isLoggedIn.value) {
-    likedCount.value = 0
+    likedCheckins.value = []
     return
   }
   try {
-    const list = await listCheckins({ liked: 1 })
-    likedCount.value = list.length
+    likedCheckins.value = await listCheckins({ liked: 1 })
   } catch {
-    likedCount.value = 0
+    likedCheckins.value = []
   }
 }
 
@@ -103,7 +124,7 @@ const stats = computed(() => {
   return [
     { label: '打卡', value: ui.checkins.length, to: '/checkin?scope=mine' },
     { label: '收藏', value: favs.value.length + favCheckinCount.value, anchor: '#favorites' },
-    { label: '点赞', value: dishLikeCount.value + likedCount.value, to: '/checkin?filter=liked' },
+    { label: '点赞', value: likedDishes.value.length + likedCheckins.value.length, anchor: '#likes' },
     { label: '投票', value: myVotes.value.length, to: '/vote' },
   ]
 })
@@ -141,9 +162,9 @@ async function refreshAll() {
 
 onMounted(async () => {
   await refreshAll()
-  await loadLikedCount()
+  await loadLikedCheckins()
+  await loadLikedDishes()
   await loadFavCheckins()
-  await loadDishLikeCount()
 })
 
 function toggleAvoid(d) {
@@ -222,6 +243,44 @@ async function doLogout() {
               <p class="muted">@{{ c.user?.username || c.who }} · {{ fmtTime(c.at) }}</p>
             </div>
             <button class="fav-remove" @click="unfavCheckin(c)">取消</button>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- 点赞 -->
+    <section id="likes" class="block">
+      <div class="section-head">
+        <h2>我的点赞</h2>
+        <span class="sub">{{ likedDishes.length + likedCheckins.length }} 个</span>
+      </div>
+
+      <div v-if="!likedDishes.length && !likedCheckins.length" class="card empty">
+        还没有点赞的菜品哦
+      </div>
+
+      <template v-else>
+        <p v-if="likedDishes.length" class="fav-sub">点赞的菜品</p>
+        <div class="fav-list">
+          <div v-for="d in likedDishes" :key="d.id" class="card fav-item">
+            <span class="fav-emoji">{{ d.emoji }}</span>
+            <div class="fav-body">
+              <p class="fav-name">{{ d.name }}</p>
+              <p class="muted">{{ d.shop?.name }} · ¥{{ d.price }}</p>
+            </div>
+            <button class="fav-remove" @click="unlikeDish(d)">取消</button>
+          </div>
+        </div>
+
+        <div v-if="likedCheckins.length" class="fav-checkins">
+          <p class="fav-sub">点赞的打卡</p>
+          <div v-for="c in likedCheckins" :key="c.id" class="card fav-checkin">
+            <img v-if="c.image" :src="c.image" class="fci-thumb" alt="" />
+            <div class="fav-body">
+              <p class="fav-name">{{ c.title || c.dishName || c.content || '打卡' }}</p>
+              <p class="muted">@{{ c.user?.username || c.who }} · {{ fmtTime(c.at) }}</p>
+            </div>
+            <button class="fav-remove" @click="unlikeCheckin(c)">取消</button>
           </div>
         </div>
       </template>
@@ -485,7 +544,8 @@ async function doLogout() {
 }
 
 /* 滚动到 #favorites 时给吸顶导航留出空间 */
-#favorites {
+#favorites,
+#likes {
   scroll-margin-top: 72px;
 }
 
