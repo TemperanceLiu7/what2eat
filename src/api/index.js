@@ -90,9 +90,10 @@ const http = {
   },
 
   async favoriteDishes() {
-    const res = await get('/favorites/')
+    // 只要菜品收藏：打卡收藏混进来会渲染成没有名字的空卡片
+    const res = await get('/favorites/', { target_type: 'dish' })
     const list = res.data?.items || res.data
-    return Array.isArray(list) ? list : []
+    return (Array.isArray(list) ? list : []).filter((d) => d && d.name)
   },
 
   addCheckin({ content, image, dishName, visibility } = {}) {

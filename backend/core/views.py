@@ -768,7 +768,9 @@ class FavoriteListView(EnvelopeListView):
     )
     def get(self, request):
         queryset = Favorite.objects.filter(user=request.user).order_by("-created_at", "-id")
-        target_type = (request.query_params.get("target_type") or "").strip()
+        # 默认只给「菜品收藏」——「我的收藏」那一栏是按菜品卡片渲染的，
+        # 混进打卡会出现没有名字的空卡片。要看打卡收藏显式传 target_type=checkin。
+        target_type = (request.query_params.get("target_type") or "dish").strip()
         if target_type in TargetType.values:
             queryset = queryset.filter(target_type=target_type)
 
@@ -800,6 +802,33 @@ class FavoriteListView(EnvelopeListView):
                         }
                     )
                     continue
+            if fav.target_type == TargetType.CHECKIN:
+                checkin = (
+                    Checkin.objects.select_related("user", "dish")
+                    .filter(pk=fav.target_id)
+                    .first()
+                )
+                if checkin is not None:
+                    items.append(
+                        {
+                            "target_type": fav.target_type,
+                            "target_id": fav.target_id,
+                            "favorite_id": fav.id,
+                            "favoritedAt": favorited_at,
+                            "id": checkin.id,
+                            "name": checkin.dish.name if checkin.dish_id else "打卡",
+                            "content": checkin.content,
+                            "who": checkin.user.name or checkin.user.username,
+                            "image": (
+                                request.build_absolute_uri(checkin.image.url)
+                                if checkin.image
+                                else ""
+                            ),
+                            "dish": None,
+                        }
+                    )
+                    continue
+
             items.append(
                 {
                     "target_type": fav.target_type,
