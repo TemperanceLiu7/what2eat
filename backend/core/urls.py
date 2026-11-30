@@ -35,6 +35,7 @@ urlpatterns = [
     path("dishes/", views.DishListView.as_view(), name="dish-list"),
     # 打卡
     path("checkins/", views.CheckinListCreateView.as_view(), name="checkin-list"),
+    path("checkins/<int:pk>/", views.CheckinDetailView.as_view(), name="checkin-detail"),
     # 点赞 / 收藏
     path("likes/toggle/", views.ToggleLikeView.as_view(), name="like-toggle"),
     path("favorites/toggle/", views.ToggleFavoriteView.as_view(), name="favorite-toggle"),

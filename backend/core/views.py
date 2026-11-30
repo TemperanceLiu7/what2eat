@@ -1,4 +1,4 @@
-﻿"""业务视图。
+"""业务视图。
 
 统一约定：
 - 成功走 ``ok(data, message)``，失败 ``raise ApiError(code, message)``；
@@ -453,6 +453,33 @@ class DishListView(EnvelopeListView):
 # ---------------------------------------------------------------------------
 # 打卡
 # ---------------------------------------------------------------------------
+class CheckinDetailView(APIView):
+    """删除自己发的打卡。别人的打卡不能删（管理员走 /admin/）。"""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        tags=["打卡"],
+        summary="删除打卡（只能删自己的）",
+        responses={200: ENVELOPE, 401: FAIL_ENVELOPE, 403: FAIL_ENVELOPE, 404: FAIL_ENVELOPE},
+    )
+    def delete(self, request, pk: int):
+        user = ensure_authenticated(request.user)
+        checkin = Checkin.objects.filter(pk=pk).first()
+        if checkin is None:
+            raise ApiError(NOT_FOUND, "打卡不存在或已被删除")
+        if checkin.user_id != user.id and not user.is_staff:
+            raise ApiError(FORBIDDEN, "只能删除自己的打卡")
+
+        # 连带清掉这条打卡上的点赞 / 收藏 / 举报，避免留下孤儿数据
+        Checkin.objects.filter(pk=checkin.pk).delete()
+        Like.objects.filter(target_type=TargetType.CHECKIN, target_id=pk).delete()
+        Favorite.objects.filter(target_type=TargetType.CHECKIN, target_id=pk).delete()
+        Report.objects.filter(target_type=TargetType.CHECKIN, target_id=pk).delete()
+
+        return ok({"id": pk}, "打卡已删除")
+
+
 class CheckinListCreateView(EnvelopeListView):
     """GET 打卡广场（匿名可看）/ POST 发布打卡（需已核验且未禁言）。"""
 
@@ -503,7 +530,14 @@ class CheckinListCreateView(EnvelopeListView):
         ids = [item.id for item in page]
         context = {"request": request}
         if request.user.is_authenticated and ids:
-            context["liked_checkin_ids"] = set(
+            context["favorited_checkin_ids"] = set(
+            Favorite.objects.filter(
+                user=request.user,
+                target_type=TargetType.CHECKIN,
+                target_id__in=ids,
+            ).values_list("target_id", flat=True)
+        )
+        context["liked_checkin_ids"] = set(
                 Like.objects.filter(
                     user=request.user, target_type=TargetType.CHECKIN, target_id__in=ids
                 ).values_list("target_id", flat=True)
@@ -621,6 +655,11 @@ class ToggleLikeView(APIView):
                 likes_count = (
                     Dish.objects.filter(pk=target_id).values_list("likes", flat=True).first()
                 )
+            else:
+                # 打卡等目标没有计数列，实时数一下；前端就不用自己加减
+                likes_count = Like.objects.filter(
+                    target_type=target_type, target_id=target_id
+                ).count()
 
         return ok(
             {
@@ -680,6 +719,10 @@ class ToggleFavoriteView(APIView):
                     .values_list("favorites", flat=True)
                     .first()
                 )
+            else:
+                favorites_count = Favorite.objects.filter(
+                    target_type=target_type, target_id=target_id
+                ).count()
 
         return ok(
             {

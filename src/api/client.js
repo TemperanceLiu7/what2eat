@@ -323,5 +323,8 @@ export function warmup() {
 /** GET 快捷方式，params 里空值会被自动丢掉 */
 export const get = (path, params, options = {}) => request(path, { ...options, method: 'GET', params })
 
+/** DELETE 快捷方式 */
+export const del = (path, options = {}) => request(path, { ...options, method: 'DELETE' })
+
 /** POST 快捷方式，body 自动 JSON 序列化 */
 export const post = (path, body, options = {}) => request(path, { ...options, method: 'POST', body })

@@ -202,6 +202,9 @@ class CheckinSerializer(serializers.ModelSerializer):
     at = serializers.SerializerMethodField()
     createdAt = serializers.SerializerMethodField()
     liked = serializers.SerializerMethodField()
+    favorited = serializers.SerializerMethodField()
+    likes = serializers.SerializerMethodField()
+    favorites = serializers.SerializerMethodField()
     isMine = serializers.SerializerMethodField()
 
     class Meta:
@@ -209,7 +212,7 @@ class CheckinSerializer(serializers.ModelSerializer):
         fields = (
             "id", "user", "userId", "who", "studentId", "content", "image",
             "dish", "dishId", "dishName", "at", "created_at", "createdAt", "liked",
-            "visibility", "isMine",
+            "favorited", "likes", "favorites", "visibility", "isMine",
         )
         read_only_fields = fields
 
@@ -245,7 +248,38 @@ class CheckinSerializer(serializers.ModelSerializer):
 
     def get_liked(self, obj: Checkin) -> bool:
         liked = self.context.get("liked_checkin_ids")
-        return bool(liked is not None and obj.id in liked)
+        if liked is not None:
+            return obj.id in liked
+        user = self._request_user()
+        if user is None:
+            return False
+        return Like.objects.filter(
+            user=user, target_type=TargetType.CHECKIN, target_id=obj.id
+        ).exists()
+
+    def get_favorited(self, obj: Checkin) -> bool:
+        favorited = self.context.get("favorited_checkin_ids")
+        if favorited is not None:
+            return obj.id in favorited
+        user = self._request_user()
+        if user is None:
+            return False
+        return Favorite.objects.filter(
+            user=user, target_type=TargetType.CHECKIN, target_id=obj.id
+        ).exists()
+
+    def get_likes(self, obj: Checkin) -> int:
+        return Like.objects.filter(target_type=TargetType.CHECKIN, target_id=obj.id).count()
+
+    def get_favorites(self, obj: Checkin) -> int:
+        return Favorite.objects.filter(
+            target_type=TargetType.CHECKIN, target_id=obj.id
+        ).count()
+
+    def _request_user(self):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return user if user is not None and user.is_authenticated else None
 
 
 class CheckinCreateSerializer(serializers.Serializer):

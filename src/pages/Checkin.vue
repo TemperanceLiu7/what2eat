@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { addCheckin } from '@/api'
+import { addCheckin, deleteCheckin, toggleFavorite, toggleLike } from '@/api'
 import { isLoggedIn, isMuted, isVerified, loadCheckins, mutedUntilText, ui } from '@/stores/app'
 import { fmtTime } from '@/utils/format'
 import { readImage } from '@/utils/image'
@@ -34,6 +34,49 @@ function openReport(c) {
     title: c.content,
   }
   reportOpen.value = true
+}
+
+function needLogin() {
+  toast('请先登录')
+  router.push({ path: '/login', query: { redirect: '/checkin' } })
+}
+
+async function like(c) {
+  if (!isLoggedIn.value) return needLogin()
+  try {
+    const on = await toggleLike('checkin', c.id)
+    c.liked = on
+    c.likes = Math.max(0, (c.likes || 0) + (on ? 1 : -1))
+  } catch (err) {
+    toast(err?.message || '操作失败')
+  }
+}
+
+async function favorite(c) {
+  if (!isLoggedIn.value) return needLogin()
+  try {
+    const on = await toggleFavorite('checkin', c.id)
+    c.favorited = on
+    c.favorites = Math.max(0, (c.favorites || 0) + (on ? 1 : -1))
+    toast(on ? '已收藏这条打卡' : '已取消收藏')
+  } catch (err) {
+    toast(err?.message || '操作失败')
+  }
+}
+
+async function remove(c) {
+  if (!isLoggedIn.value) return needLogin()
+  const yes = typeof window !== 'undefined' && window.confirm
+    ? window.confirm('删除这条打卡？删了就找不回来了')
+    : true
+  if (!yes) return
+  try {
+    await deleteCheckin(c.id)
+    await loadCheckins()
+    toast('打卡已删除')
+  } catch (err) {
+    toast(err?.message || '删除失败')
+  }
 }
 
 function onReported(res) {
@@ -166,13 +209,14 @@ async function submit() {
           <p class="c-text">{{ c.content }}</p>
           <div class="c-foot">
             <span v-if="c.dishName" class="dish-tag">{{ c.dishName }}</span>
-            <button
-              v-if="!c.isMine"
-              class="report-link"
-              @click="openReport(c)"
-            >
-              举报
+            <button class="act" :class="{ on: c.liked }" @click="like(c)">
+              {{ c.liked ? '♥' : '♡' }} {{ c.likes || 0 }}
             </button>
+            <button class="act" :class="{ on: c.favorited }" @click="favorite(c)">
+              {{ c.favorited ? '★' : '☆' }} {{ c.favorites || 0 }}
+            </button>
+            <button v-if="c.isMine" class="report-link danger" @click="remove(c)">删除</button>
+            <button v-else class="report-link" @click="openReport(c)">举报</button>
           </div>
         </div>
       </article>
@@ -331,6 +375,29 @@ async function submit() {
 
 .c-foot .dish-tag {
   margin-top: 0;
+}
+
+.act {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.act.on {
+  color: var(--brand-2-deep);
+  font-weight: 600;
+}
+
+.act:hover {
+  color: var(--brand);
+}
+
+.report-link.danger:hover {
+  color: #b4453c;
 }
 
 .report-link {

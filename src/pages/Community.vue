@@ -1,11 +1,60 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { toggleFavorite, toggleLike } from '@/api'
 import { fmtTime } from '@/utils/format'
-import { loadCheckins } from '@/stores/app'
+import { isLoggedIn, loadCheckins } from '@/stores/app'
 import { toast } from '@/composables/useToast'
+import ReportDialog from '@/components/ReportDialog.vue'
 
+const router = useRouter()
 const latest = ref([])
 const loading = ref(false)
+const reportOpen = ref(false)
+const reportTarget = ref(null)
+
+function needLogin() {
+  toast('请先登录')
+  router.push({ path: '/login', query: { redirect: '/community' } })
+}
+
+function openReport(c) {
+  if (!isLoggedIn.value) return needLogin()
+  reportTarget.value = {
+    reportedId: c.userId,
+    targetType: 'checkin',
+    targetId: c.id,
+    title: c.content,
+  }
+  reportOpen.value = true
+}
+
+function onReported(res) {
+  if (res?.autoMuted) toast('该用户举报量已达上限，已被自动禁言')
+}
+
+async function like(c) {
+  if (!isLoggedIn.value) return needLogin()
+  try {
+    const on = await toggleLike('checkin', c.id)
+    c.liked = on
+    c.likes = Math.max(0, (c.likes || 0) + (on ? 1 : -1))
+  } catch (err) {
+    toast(err?.message || '操作失败')
+  }
+}
+
+async function favorite(c) {
+  if (!isLoggedIn.value) return needLogin()
+  try {
+    const on = await toggleFavorite('checkin', c.id)
+    c.favorited = on
+    c.favorites = Math.max(0, (c.favorites || 0) + (on ? 1 : -1))
+    toast(on ? '已收藏这条打卡' : '已取消收藏')
+  } catch (err) {
+    toast(err?.message || '操作失败')
+  }
+}
 
 onMounted(async () => {
   loading.value = true
@@ -68,14 +117,71 @@ const entries = [
             <span class="muted">{{ fmtTime(c.at) }}</span>
           </div>
           <p class="text">{{ c.content }}</p>
-          <span v-if="c.dishName" class="tag">{{ c.dishName }}</span>
+          <div class="item-foot">
+            <span v-if="c.dishName" class="tag">{{ c.dishName }}</span>
+            <button class="act" :class="{ on: c.liked }" @click="like(c)">
+              {{ c.liked ? '♥' : '♡' }} {{ c.likes || 0 }}
+            </button>
+            <button class="act" :class="{ on: c.favorited }" @click="favorite(c)">
+              {{ c.favorited ? '★' : '☆' }} {{ c.favorites || 0 }}
+            </button>
+            <button v-if="!c.isMine" class="report-link" @click="openReport(c)">举报</button>
+          </div>
         </div>
       </article>
     </section>
+
+    <ReportDialog
+      :open="reportOpen"
+      :target="reportTarget"
+      @close="reportOpen = false"
+      @submitted="onReported"
+    />
   </div>
 </template>
 
 <style scoped>
+.item-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.act {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.act.on {
+  color: var(--brand-2-deep);
+  font-weight: 600;
+}
+
+.act:hover {
+  color: var(--brand);
+}
+
+.report-link {
+  margin-left: auto;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.report-link:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
 .head {
   padding: 4px 0 18px;
 }

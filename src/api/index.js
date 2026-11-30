@@ -1,4 +1,4 @@
-import { ApiError, clearTokens, get, post, setTokens } from './client'
+import { ApiError, clearTokens, del, get, post, setTokens } from './client'
 import { messageOf } from './errors'
 
 /**
@@ -122,6 +122,11 @@ const http = {
     )
   },
 
+  async deleteCheckin(id) {
+    const res = await del(`/checkins/${encodeURIComponent(id)}/`)
+    return res.data || { id }
+  },
+
   async listCheckins(scope) {
     const res = await get('/checkins/', scope === 'mine' ? { scope: 'mine' } : {})
     const list = res.data?.items || res.data
@@ -194,6 +199,7 @@ export const createVote = (params) => impl.createVote(params)
 export const castVote = (voteId, option) => impl.castVote(voteId, option)
 export const requestReview = (voteId) => impl.requestReview(voteId)
 export const listCheckins = (scope) => impl.listCheckins(scope)
+export const deleteCheckin = (id) => impl.deleteCheckin(id)
 export const recognizeImage = (image) => impl.recognizeImage(image)
 export const loadPreferences = () => impl.loadPreferences()
 export const listVotes = () => impl.listVotes()
