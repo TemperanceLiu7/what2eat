@@ -88,7 +88,8 @@ async function submit() {
   busy.value = true
   try {
     const res = await addCheckin({
-      content: content.value.trim() || dishName.value.trim(),
+      title: dishName.value.trim(),
+      content: content.value.trim(),
       image: image.value,
       dishName: dishName.value.trim(),
       visibility: visibility.value,

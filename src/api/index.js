@@ -100,9 +100,9 @@ const http = {
     return (Array.isArray(list) ? list : []).filter((d) => d && d.name)
   },
 
-  addCheckin({ content, image, dishName, visibility } = {}) {
+  addCheckin({ title, content, image, dishName, visibility } = {}) {
     return asResult(() =>
-      post('/checkins/', { content, image, dish_name: dishName, visibility }),
+      post('/checkins/', { title, content, image, dish_name: dishName, visibility }),
     )
   },
 

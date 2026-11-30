@@ -13,6 +13,12 @@ const loading = ref(false)
 const reportOpen = ref(false)
 const reportTarget = ref(null)
 
+function showDesc(c) {
+  const text = (c.content || '').trim()
+  if (!text) return false
+  return text !== (c.title || c.dishName || '').trim()
+}
+
 function needLogin() {
   toast('请先登录')
   router.push({ path: '/login', query: { redirect: '/community' } })
@@ -116,7 +122,8 @@ const entries = [
             <span class="who">@{{ c.user?.username || c.who }}</span>
             <span class="muted">{{ fmtTime(c.at) }}</span>
           </div>
-          <p class="text">{{ c.content }}</p>
+          <p v-if="c.title" class="item-title">{{ c.title }}</p>
+          <p v-if="showDesc(c)" class="text">{{ c.content }}</p>
           <div class="item-foot">
             <span v-if="c.dishName" class="tag">{{ c.dishName }}</span>
             <button class="act" :class="{ on: c.liked }" @click="like(c)">
@@ -141,6 +148,12 @@ const entries = [
 </template>
 
 <style scoped>
+.item-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 6px 0 2px;
+}
+
 .item-foot {
   display: flex;
   align-items: center;

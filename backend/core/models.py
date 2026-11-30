@@ -205,6 +205,8 @@ class Checkin(models.Model):
         null=True,
         blank=True,
     )
+    # 标题：用户自己写，或者用菜名兜底（列表里显示成一行加粗文字）
+    title = models.CharField("标题", max_length=64, blank=True, default="")
     # 识别出来的菜名（没关联到 dishes 表时也能记下来，用于偏好统计）
     dish_name = models.CharField("识别/填写的菜名", max_length=64, blank=True, default="")
     visibility = models.CharField(

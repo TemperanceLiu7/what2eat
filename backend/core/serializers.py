@@ -210,11 +210,14 @@ class CheckinSerializer(serializers.ModelSerializer):
     class Meta:
         model = Checkin
         fields = (
-            "id", "user", "userId", "who", "studentId", "content", "image",
+            "id", "user", "userId", "who", "studentId", "title", "content", "image",
             "dish", "dishId", "dishName", "at", "created_at", "createdAt", "liked",
             "favorited", "likes", "favorites", "visibility", "isMine",
         )
         read_only_fields = fields
+
+    def get_title(self, obj: Checkin):
+        return obj.title
 
     def get_isMine(self, obj: Checkin) -> bool:
         user = self.context.get("request").user if self.context.get("request") else None
@@ -285,7 +288,13 @@ class CheckinSerializer(serializers.ModelSerializer):
 class CheckinCreateSerializer(serializers.Serializer):
     """POST /api/checkins/ 的入参（前端传 content / image(base64) / dish_name）。"""
 
-    content = serializers.CharField(max_length=500, trim_whitespace=True)
+    # 描述可以不写：只填菜名也能记一条（菜名会当标题显示）
+    content = serializers.CharField(
+        max_length=500, trim_whitespace=True, required=False, allow_blank=True, default=""
+    )
+    title = serializers.CharField(
+        max_length=64, required=False, allow_blank=True, default="", trim_whitespace=True
+    )
     image = serializers.CharField(
         required=False, allow_blank=True, default="", max_length=7_000_000
     )

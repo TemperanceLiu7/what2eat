@@ -12,6 +12,13 @@ const loading = ref(false)
 const pref = computed(() => ui.preferences || {})
 const mine = computed(() => ui.checkins || [])
 
+/** 描述为空、或跟菜名重复（早期数据自动填过）就不显示 */
+function showDesc(c) {
+  const text = (c.content || '').trim()
+  if (!text) return false
+  return text !== (c.title || c.dishName || '').trim()
+}
+
 async function removeRecord(r) {
   const yes =
     typeof window !== 'undefined' && window.confirm
@@ -61,7 +68,7 @@ const entries = [
 <template>
   <div class="page personal">
     <section class="head">
-      <h1>{{ isLoggedIn ? (ui.user?.name || ui.user?.username || '同学') + '，吃点什么？' : '吃点什么？' }}</h1>
+      <h1>{{ isLoggedIn ? (ui.user?.username || '同学') + '，吃点什么？' : '吃点什么？' }}</h1>
     </section>
 
     <!-- 未登录提示 -->
@@ -138,11 +145,11 @@ const entries = [
         <img v-if="c.image" :src="c.image" class="thumb" alt="" />
         <div class="item-body">
           <div class="item-head">
-            <span class="name">{{ c.dishName || c.content }}</span>
+            <span class="name">{{ c.title || c.dishName || c.content }}</span>
             <span v-if="c.visibility === 'private'" class="lock">仅自己</span>
           </div>
           <p class="muted">@{{ c.user?.username || c.who }} · {{ fmtTime(c.at) }}</p>
-          <p v-if="c.content && c.dishName" class="text">{{ c.content }}</p>
+          <p v-if="showDesc(c)" class="text">{{ c.content }}</p>
           <div class="item-actions">
             <button class="del" @click="removeRecord(c)">删除</button>
           </div>

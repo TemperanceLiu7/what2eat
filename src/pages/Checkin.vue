@@ -21,6 +21,7 @@ const filters = [
 ]
 const activeFilter = ref('all')
 
+const title = ref('')
 const content = ref('')
 const image = ref('')
 const dishName = ref('')
@@ -43,6 +44,14 @@ function openReport(c) {
     title: c.content,
   }
   reportOpen.value = true
+}
+
+/** 描述为空、或与标题/菜名重复就不显示 */
+function showDesc(c) {
+  const text = (c.content || '').trim()
+  if (!text) return false
+  const head = (c.title || c.dishName || '').trim()
+  return text !== head
 }
 
 function needLogin() {
@@ -93,7 +102,9 @@ function onReported(res) {
 }
 
 const verified = computed(() => isVerified.value)
-const canSubmit = computed(() => verified.value && content.value.trim().length > 0 && !busy.value)
+const canSubmit = computed(
+  () => verified.value && (title.value.trim() || content.value.trim()) && !busy.value,
+)
 
 // 从最近摇到的菜里挑一个做关联，比下拉框更快（纯本地 UI 状态）
 const quick = computed(() => ui.eaten.slice(0, 4))
@@ -163,7 +174,12 @@ async function submit() {
 
   busy.value = true
   try {
-    const res = await addCheckin({ content: content.value, image: image.value, dishName: dishName.value })
+    const res = await addCheckin({
+      title: title.value,
+      content: content.value,
+      image: image.value,
+      dishName: dishName.value,
+    })
     if (!res.ok) {
       toast(res.message)
       if (res.code === 'UNVERIFIED') router.push('/login')
@@ -171,6 +187,7 @@ async function submit() {
     }
     toast('打卡成功')
     content.value = ''
+    title.value = ''
     image.value = ''
     dishName.value = ''
     await loadCheckins()
@@ -204,7 +221,8 @@ async function submit() {
         </label>
 
         <div class="upload-side">
-          <UField v-model="content" textarea :rows="4" placeholder="吃了什么？味道怎么样？" />
+          <UField v-model="title" placeholder="标题，比如：三食堂牛肉面" />
+          <UField v-model="content" textarea :rows="3" placeholder="描述，可选：味道怎么样？" />
         </div>
       </div>
 
@@ -261,7 +279,8 @@ async function submit() {
             <span class="who">@{{ c.user?.username || c.who }}</span>
             <span class="when">{{ fmtTime(c.at) }}</span>
           </div>
-          <p class="c-text">{{ c.content }}</p>
+          <p v-if="c.title" class="c-title">{{ c.title }}</p>
+          <p v-if="showDesc(c)" class="c-text">{{ c.content }}</p>
           <div class="c-foot">
             <span v-if="c.dishName" class="dish-tag">{{ c.dishName }}</span>
             <button class="act" :class="{ on: c.liked }" @click="like(c)">
@@ -401,6 +420,13 @@ async function submit() {
 .when {
   font-size: 12px;
   color: var(--muted);
+}
+
+.c-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 6px 0 2px;
 }
 
 .c-text {

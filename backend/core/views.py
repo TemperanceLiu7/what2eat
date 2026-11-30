@@ -584,9 +584,12 @@ class CheckinListCreateView(EnvelopeListView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
+        title = (data.get("title") or "").strip()[:64]
         content = (data.get("content") or "").strip()
-        if not content:
-            raise ApiError(INVALID_DATA, "写点什么再发布吧")
+        dish_name = (data.get("dish_name") or "").strip()[:64]
+        # 标题 / 描述 / 菜名 任意一个都行；标题为空时用菜名兜底当标题
+        if not title and not content and not dish_name:
+            raise ApiError(INVALID_DATA, "标题和描述至少写一个吧")
         if len(content) > 500:
             raise ApiError(INVALID_DATA, "打卡内容最多 500 字")
 
@@ -596,9 +599,10 @@ class CheckinListCreateView(EnvelopeListView):
 
         checkin = Checkin(
             user=user,
+            title=title or dish_name,
             content=content,
             dish=dish,
-            dish_name=(data.get("dish_name") or "").strip()[:64],
+            dish_name=dish_name,
             visibility=data.get("visibility") or Checkin.Visibility.PUBLIC,
         )
         if image_file is not None:
