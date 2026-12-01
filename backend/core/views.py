@@ -19,7 +19,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import IntegrityError, transaction
-from django.db.models import F, Q, Value
+from django.db.models import Count, F, Q, Value
 from django.db.models.functions import Greatest
 from django.http import HttpResponse
 from django.utils import timezone
@@ -35,7 +35,21 @@ from rest_framework import serializers
 
 from .authentication import OptionalJWTAuthentication
 from .images import save_base64_image
-from .models import Checkin, Dish, Favorite, Like, MediaBlob, Report, Shop, TargetType, User, Vote, VoteRecord
+from .models import (
+    Checkin,
+    Dish,
+    DishComment,
+    DishTag,
+    Favorite,
+    Like,
+    MediaBlob,
+    Report,
+    Shop,
+    TargetType,
+    User,
+    Vote,
+    VoteRecord,
+)
 from .pagination import EnvelopePagination
 from .permissions import (
     ensure_authenticated,
@@ -59,6 +73,8 @@ from .serializers import (
     BindStudentSerializer,
     CheckinCreateSerializer,
     CheckinSerializer,
+    DishCommentCreateSerializer,
+    DishCommentSerializer,
     DishSerializer,
     LoginSerializer,
     RegisterSerializer,
@@ -78,6 +94,8 @@ TARGET_MODELS = {
     TargetType.USER: User,
 }
 VALID_SOURCES = {"all", *Shop.Type.values}
+# 评论正文上限：按字符算（emoji 算 1 个），与前端 [...text].length 口径一致
+COMMENT_TEXT_MAX = 100
 
 # --- 接口文档用的公共片段 -------------------------------------------------
 ENVELOPE = OpenApiResponse(
@@ -95,6 +113,45 @@ SOURCE_PARAM = OpenApiParameter(
     OpenApiTypes.STR,
     description="来源：all / canteen / takeout / restaurant / night",
 )
+TAG_PARAM = OpenApiParameter(
+    "tag",
+    OpenApiTypes.STR,
+    description="二级标签（口味/温度，可重复传，多个取交集）：微辣 / 偏甜 / 热乎的",
+)
+CATEGORY_PARAM = OpenApiParameter(
+    "category",
+    OpenApiTypes.STR,
+    description="一级标签（每道菜必有一个）：美食 / 奶茶 / 甜点",
+)
+
+
+def parse_tags(request) -> list[str]:
+    """把 ?tag=微辣&tag=热乎的 和 ?tag=微辣,热乎的 两种写法都归一成列表。"""
+    raw: list[str] = []
+    for value in request.query_params.getlist("tag") + request.query_params.getlist("taste"):
+        raw.extend(str(value).split(","))
+    tags: list[str] = []
+    for item in raw:
+        name = item.strip()
+        if name and name not in tags:
+            tags.append(name)
+    return tags
+
+
+def parse_category(request) -> str:
+    """一级标签参数：?category=美食（也认 ?group=）。"""
+    return (
+        request.query_params.get("category") or request.query_params.get("group") or ""
+    ).strip()
+
+
+def filter_by_category(queryset, category: str):
+    """按一级标签硬过滤：只留下带这个一级标签的菜。"""
+    if not category:
+        return queryset
+    return queryset.filter(
+        tags__kind=DishTag.Kind.CATEGORY, tags__name=category
+    ).distinct()
 
 
 # ---------------------------------------------------------------------------
@@ -325,8 +382,11 @@ class RandomDishView(APIView):
 
     权重 = ``RECOMMEND_WEIGHT_BASE``（默认 1）+ 热度 × ``RECOMMEND_WEIGHT_HEAT``（默认 0.06），
     热度 = 点赞 + 收藏，所以热门更容易中，冷门也有机会。
-    已登录用户会排除自己最近 ``RECOMMEND_RECENT_LIMIT``（默认 4）条打卡里的菜品；
-    如果排除后为空（都吃过了），就退回完整候选池，保证一定能抽到。
+    ``category`` 是**一级标签硬过滤**（每道菜必有一个：美食 / 奶茶 / 甜点）；
+    ``tag`` 是**二级标签硬过滤**（微辣 / 偏甜 …，可以没有）。两个都是硬条件：
+    抽出来的每一道都必然同时带选中的一级与二级标签。
+    抽完仍然排除自己最近 ``RECOMMEND_RECENT_LIMIT``（默认 4）条打卡里的菜品，
+    但如果这个范围里的菜都吃过了，就退回该范围的完整候选池（依然保证匹配）。
     """
 
     authentication_classes = [OptionalJWTAuthentication]
@@ -337,10 +397,13 @@ class RandomDishView(APIView):
         summary="加权随机抽一道菜",
         description=(
             "权重 = 1 + (likes + favorites) × 0.06；已登录用户排除自己最近 4 条打卡里的菜品。"
-            "该来源没有菜品时返回 404（前端视为「没抽到」）。"
+            "category（一级标签）与 tag（二级标签）都是硬过滤。"
+            "该来源 / 该组合下没有菜品时返回 404（前端视为「没抽到」）。"
         ),
         parameters=[
             SOURCE_PARAM,
+            CATEGORY_PARAM,
+            TAG_PARAM,
             OpenApiParameter(
                 "exclude",
                 OpenApiTypes.STR,
@@ -355,12 +418,35 @@ class RandomDishView(APIView):
             raise ApiError(
                 INVALID_DATA, "source 只能是 all / canteen / takeout / restaurant / night"
             )
+        tags = parse_tags(request)
+        category = parse_category(request)
 
-        queryset = Dish.objects.select_related("shop").filter(shop__status=Shop.Status.OPEN)
+        queryset = (
+            Dish.objects.select_related("shop")
+            .filter(shop__status=Shop.Status.OPEN)
+            .annotate(comment_count=Count("comments"))
+            .prefetch_related("tags")
+        )
         if source != "all":
             queryset = queryset.filter(shop__type=source)
+        # 一级标签：这道菜必须归在选中的类里
+        queryset = filter_by_category(queryset, category)
+        # 二级标签：多个取交集，一道菜必须同时带这些标签
+        for name in tags:
+            queryset = queryset.filter(
+                tags__kind__in=[DishTag.Kind.TASTE, DishTag.Kind.TEMP], tags__name=name
+            )
+
         pool = list(queryset)
         if not pool:
+            if tags:
+                label = "·".join(tags)
+                scope = f"{category}里" if category else ""
+                raise ApiError(
+                    NOT_FOUND, f"{scope}暂时没有同时带「{label}」标签的菜，换个标签试试", 404
+                )
+            if category:
+                raise ApiError(NOT_FOUND, f"「{category}」下暂时没有菜", 404)
             # 前端把 404 当作「这个来源没菜」，会显示空状态而不是报错
             raise ApiError(NOT_FOUND, "这个来源暂时没有菜品", 404)
 
@@ -395,12 +481,68 @@ class RandomDishView(APIView):
             {
                 "dish": DishSerializer(dish, context=dish_context(request, [dish])).data,
                 "source": source,
+                "category": category,
+                "tags": tags,
                 "weight": round(weights[picked_index], 4),
                 "poolSize": len(candidates),
                 "excludedCount": len(recent_set),
             },
             "",
         )
+
+
+class DishTagListView(APIView):
+    """``GET /api/dishes/tags/``：摇一摇标签框的选项来源。
+
+    只返回**有菜**的标签（``dishCount > 0``），避免点了一个必然抽空的标签；
+    标签是数据里真实存在的字段，不是从前端的菜名后缀里猜出来的。
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["菜品"],
+        summary="可选标签（只列有菜的）",
+        parameters=[
+            OpenApiParameter("level", OpenApiTypes.INT, description="1 一级标签 / 2 二级标签（默认）"),
+            OpenApiParameter("category", OpenApiTypes.STR, description="一级标签，用来限定二级标签的范围"),
+        ],
+        responses={200: ENVELOPE},
+    )
+    def get(self, request):
+        """``?level=1`` 一级标签；``?level=2&category=美食`` 该一级下的二级标签。"""
+        level = (request.query_params.get("level") or "").strip()
+        category = parse_category(request)
+
+        tags = DishTag.objects.annotate(
+            dish_count=Count(
+                "dishes", distinct=True, filter=Q(dishes__shop__status=Shop.Status.OPEN)
+            )
+        )
+        if level == "1":
+            tags = tags.filter(kind=DishTag.Kind.CATEGORY)
+        else:
+            tags = tags.exclude(kind=DishTag.Kind.CATEGORY)
+            if category:
+                # 只在「这一级分类的菜」上出现过的二级标签：奶茶/甜点这类自然就是空的
+                tags = tags.filter(
+                    dishes__tags__kind=DishTag.Kind.CATEGORY,
+                    dishes__tags__name=category,
+                    dishes__shop__status=Shop.Status.OPEN,
+                )
+        tags = tags.filter(dish_count__gt=0).order_by("sort", "id").distinct()
+
+        items = [
+            {
+                "name": tag.name,
+                "kind": tag.kind,
+                "level": 1 if tag.is_category else 2,
+                "dishCount": tag.dish_count,
+            }
+            for tag in tags
+        ]
+        return ok({"items": items, "total": len(items)})
 
 
 class DishListView(EnvelopeListView):
@@ -422,13 +564,17 @@ class DishListView(EnvelopeListView):
                 OpenApiTypes.STR,
                 description="排序：-likes(默认) / likes / -price / price / -favorites / name / id",
             ),
+            TAG_PARAM,
             *PAGINATION_PARAMS,
         ],
         responses={200: ENVELOPE},
     )
     def get(self, request):
-        queryset = Dish.objects.select_related("shop").filter(
-            shop__status=Shop.Status.OPEN
+        queryset = (
+            Dish.objects.select_related("shop")
+            .filter(shop__status=Shop.Status.OPEN)
+            .annotate(comment_count=Count("comments"))
+            .prefetch_related("tags")
         )
 
         source = (request.query_params.get("source") or "").strip().lower()
@@ -436,6 +582,11 @@ class DishListView(EnvelopeListView):
             if source not in VALID_SOURCES:
                 raise ApiError(INVALID_DATA, "source 取值不合法")
             queryset = queryset.filter(shop__type=source)
+
+        for name in parse_tags(request):
+            queryset = queryset.filter(
+                tags__kind__in=[DishTag.Kind.TASTE, DishTag.Kind.TEMP], tags__name=name
+            ).distinct()
 
         shop_id = request.query_params.get("shop") or request.query_params.get("shop_id")
         if shop_id:
@@ -468,6 +619,114 @@ class DishListView(EnvelopeListView):
             page, many=True, context=dish_context(request, page)
         )
         return paginator.get_paginated_response(serializer.data)
+
+
+# ---------------------------------------------------------------------------
+# 菜品详情 / 评论
+# ---------------------------------------------------------------------------
+class DishDetailView(APIView):
+    """``GET /api/dishes/{id}/``：详情页要的单个菜品，匿名可看。"""
+
+    authentication_classes = [OptionalJWTAuthentication]
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        tags=["菜品"],
+        summary="菜品详情",
+        responses={200: ENVELOPE, 404: FAIL_ENVELOPE},
+    )
+    def get(self, request, pk: int):
+        dish = (
+            Dish.objects.select_related("shop")
+            .annotate(comment_count=Count("comments"))
+            .prefetch_related("tags")
+            .filter(pk=pk)
+            .first()
+        )
+        if dish is None:
+            raise ApiError(NOT_FOUND, "这道菜不存在或已下架", 404)
+        return ok(
+            {"dish": DishSerializer(dish, context=dish_context(request, [dish])).data}
+        )
+
+
+class DishCommentListCreateView(EnvelopeListView):
+    """GET 看评论（免登录）/ POST 发评论（与打卡同规格：已核验 + 未禁言）。
+
+    内容口径：文字最多 100 个字符（按字符算，emoji 算 1 个），图片最多 1 张，
+    文字可以为空但「文字和图片不能都没有」。
+    """
+
+    authentication_classes = [OptionalJWTAuthentication]
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsAuthenticated()]
+        return [AllowAny()]
+
+    @extend_schema(
+        tags=["菜品"],
+        summary="菜品评论列表（免登录可看）",
+        parameters=PAGINATION_PARAMS,
+        responses={200: ENVELOPE, 404: FAIL_ENVELOPE},
+    )
+    def get(self, request, pk: int):
+        if not Dish.objects.filter(pk=pk).exists():
+            raise ApiError(NOT_FOUND, "这道菜不存在或已下架", 404)
+        queryset = (
+            DishComment.objects.select_related("user")
+            .filter(dish_id=pk)
+            .order_by("-created_at", "-id")
+        )
+        return self.paginate(queryset, request, DishCommentSerializer)
+
+    @extend_schema(
+        tags=["菜品"],
+        summary="发表评论（需已核验且未禁言，≤100 字符 + 最多 1 张图）",
+        request=DishCommentCreateSerializer,
+        responses={
+            201: ENVELOPE,
+            400: FAIL_ENVELOPE,
+            401: FAIL_ENVELOPE,
+            403: FAIL_ENVELOPE,
+            404: FAIL_ENVELOPE,
+        },
+    )
+    def post(self, request, pk: int):
+        user = ensure_can_publish(request.user)
+
+        dish = Dish.objects.filter(pk=pk).first()
+        if dish is None:
+            raise ApiError(NOT_FOUND, "这道菜不存在或已下架", 404)
+
+        serializer = DishCommentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        text = (data.get("text") or "").strip()
+        if len(text) > COMMENT_TEXT_MAX:
+            raise ApiError(INVALID_DATA, f"评论最多 {COMMENT_TEXT_MAX} 个字符")
+
+        # 与打卡同一套：前端传 data URI / 纯 base64，后端校验真实图片格式后落 MEDIA_ROOT
+        image_file = save_base64_image(request.data.get("image"), name_hint="comment")
+        if not text and image_file is None:
+            raise ApiError(INVALID_DATA, "写点什么，或者配一张图")
+
+        comment = DishComment(user=user, dish=dish, text=text)
+        if image_file is not None:
+            comment.image = image_file
+        comment.save()
+
+        return ok(
+            {
+                "comment": DishCommentSerializer(
+                    comment, context={"request": request}
+                ).data,
+                "total": dish.comments.count(),
+            },
+            "评论成功",
+            status_code=201,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -828,7 +1087,12 @@ class FavoriteListView(EnvelopeListView):
         dish_ids = [
             fav.target_id for fav in page if fav.target_type == TargetType.DISH
         ]
-        dishes = list(Dish.objects.select_related("shop").filter(id__in=dish_ids))
+        dishes = list(
+            Dish.objects.select_related("shop")
+            .filter(id__in=dish_ids)
+            .annotate(comment_count=Count("comments"))
+            .prefetch_related("tags")
+        )
         dish_map = {
             dish.id: DishSerializer(dish, context=dish_context(request, dishes)).data
             for dish in dishes

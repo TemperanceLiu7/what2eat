@@ -1,7 +1,8 @@
-"""业务模型：9 张表，表名与字段名严格遵守前端契约。
+"""业务模型：12 张表，表名与字段名严格遵守前端契约。
 
-``users`` / ``shops`` / ``dishes`` / ``checkins`` / ``likes`` / ``favorites`` /
-``reports`` / ``votes`` / ``votes_records``
+``users`` / ``shops`` / ``dishes`` / ``dish_tags`` / ``checkins`` /
+``dish_comments`` / ``likes`` / ``favorites`` / ``reports`` / ``votes`` /
+``votes_records``
 
 字段名沿用前端（snake_case 落库），DRF 序列化层再补 ``shopId`` / ``desc`` /
 ``sourceLabel`` 这类 camelCase 别名，前端从 mock 切到真接口时渲染代码不用改。
@@ -140,6 +141,47 @@ class Shop(models.Model):
 
 
 # ---------------------------------------------------------------------------
+# 2.5 dish_tags
+# ---------------------------------------------------------------------------
+class DishTag(models.Model):
+    """菜品标签，分两级。
+
+    - 一级（``kind=category``）：美食 / 奶茶 / 甜点 —— **每道菜必须有一个**，
+      摇一摇先选它，抽签时硬过滤。
+    - 二级（``kind=taste`` / ``temp``）：微辣 / 偏甜 / 热乎的 —— 可以没有，
+      只有选了「美食」才出现这个框（奶茶、甜点这类不看口味）。
+
+    标签是菜品自己的属性字段，不是从菜名里解析出来的后缀：「麻辣香锅（微辣）」
+    这种写法要求改成菜名「麻辣香锅」+ 标签「微辣」。
+    """
+
+    class Kind(models.TextChoices):
+        CATEGORY = "category", "一级分类"
+        TASTE = "taste", "二级口味"
+        TEMP = "temp", "二级温度"
+
+    name = models.CharField("标签名", max_length=12, unique=True)
+    kind = models.CharField(
+        "类型", max_length=8, choices=Kind.choices, default=Kind.TASTE, db_index=True
+    )
+    sort = models.PositiveSmallIntegerField("排序", default=0)
+
+    class Meta:
+        db_table = "dish_tags"
+        verbose_name = "菜品标签"
+        verbose_name_plural = "菜品标签"
+        ordering = ["sort", "id"]
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def is_category(self) -> bool:
+        """一级标签（美食/奶茶/甜点）。"""
+        return self.kind == self.Kind.CATEGORY
+
+
+# ---------------------------------------------------------------------------
 # 3. dishes
 # ---------------------------------------------------------------------------
 class Dish(models.Model):
@@ -151,6 +193,13 @@ class Dish(models.Model):
     description = models.CharField("简介", max_length=200, blank=True, default="")
     price = models.DecimalField("价格", max_digits=8, decimal_places=2, default=0)
     category = models.CharField("分类", max_length=32, blank=True, default="", db_index=True)
+    tags = models.ManyToManyField(
+        DishTag,
+        verbose_name="标签",
+        related_name="dishes",
+        blank=True,
+        help_text="微辣 / 热乎的 / 偏甜 这类口味与温度标签，摇一摇按它硬过滤",
+    )
     likes = models.PositiveIntegerField("点赞数", default=0)
     favorites = models.PositiveIntegerField("收藏数", default=0)
 
@@ -466,3 +515,36 @@ class MediaBlob(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.size} bytes)"
+
+
+# ---------------------------------------------------------------------------
+# 10. dish_comments
+# ---------------------------------------------------------------------------
+class DishComment(models.Model):
+    """菜品评论：详情页「大家怎么说」。
+
+    口径与前端一致：文字最多 100 个字符（按字符算，emoji 算 1 个），
+    图片最多 1 张且可以没有；``text`` 允许留空，只要配了图就算一条评论。
+    """
+
+    dish = models.ForeignKey(
+        Dish, verbose_name="菜品", on_delete=models.CASCADE, related_name="comments"
+    )
+    user = models.ForeignKey(
+        User, verbose_name="用户", on_delete=models.CASCADE, related_name="dish_comments"
+    )
+    text = models.TextField("评论内容", blank=True, default="")
+    image = models.ImageField("图片", upload_to="comments/%Y/%m/", blank=True, null=True)
+    created_at = models.DateTimeField("发布时间", auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "dish_comments"
+        verbose_name = "菜品评论"
+        verbose_name_plural = "菜品评论"
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["dish", "-created_at"], name="idx_comment_dish_time"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}@{self.dish_id}: {(self.text or '')[:20]}"

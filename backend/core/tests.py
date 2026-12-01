@@ -11,17 +11,30 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from .models import Checkin, Dish, Favorite, Like, Report, Shop, User, Vote, VoteRecord
+from .models import (
+    Checkin,
+    Dish,
+    DishTag,
+    Favorite,
+    Like,
+    Report,
+    Shop,
+    User,
+    Vote,
+    VoteRecord,
+)
 
 REGISTER = "/api/auth/register/"
 BIND = "/api/auth/bind-student/"
 TOKEN = "/api/auth/token/"
 RANDOM = "/api/dishes/random/"
 DISHES = "/api/dishes/"
+TAGS = "/api/dishes/tags/"
 CHECKINS = "/api/checkins/"
 LIKE = "/api/likes/toggle/"
 FAVORITE = "/api/favorites/toggle/"
@@ -198,6 +211,141 @@ class RandomDishTests(BaseApiTest):
             response = client.get(RANDOM, {"source": "restaurant"})
             self.assertEqual(response.status_code, 200, response.content)
             self.assertEqual(response.json()["data"]["dish"]["id"], dishes[4].id)
+
+
+class DishTagTests(BaseApiTest):
+    """摇一摇的标签筛选：标签是菜品字段，选了就硬过滤。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.t_spicy = DishTag.objects.create(name="微辣", kind=DishTag.Kind.TASTE, sort=10)
+        cls.t_hot = DishTag.objects.create(name="热乎的", kind=DishTag.Kind.TEMP, sort=80)
+        cls.t_sweet = DishTag.objects.create(name="偏甜", kind=DishTag.Kind.TASTE, sort=50)
+        # 牛肉拉面：微辣 + 热乎的；干拌面：偏甜；烤冷面：微辣
+        cls.dish_a.tags.set([cls.t_spicy, cls.t_hot])
+        cls.dish_b.tags.set([cls.t_sweet])
+        cls.dish_night.tags.set([cls.t_spicy])
+
+    def test_tag_list_only_returns_tags_with_dishes(self):
+        DishTag.objects.create(name="凉的", kind=DishTag.Kind.TEMP, sort=90)  # 没有菜
+        response = APIClient().get(TAGS)
+        self.assertEqual(response.status_code, 200, response.content)
+        items = response.json()["data"]["items"]
+        self.assertEqual([tag["name"] for tag in items], ["微辣", "偏甜", "热乎的"])
+        self.assertEqual(items[0]["dishCount"], 2)
+
+    def test_random_filtered_by_tag_only_picks_tagged_dishes(self):
+        for _ in range(10):
+            response = APIClient().get(RANDOM, {"tag": "微辣"})
+            self.assertEqual(response.status_code, 200, response.content)
+            dish = response.json()["data"]["dish"]
+            self.assertIn("微辣", dish["tags"])
+            self.assertIn(dish["id"], [self.dish_a.id, self.dish_night.id])
+
+    def test_random_tag_and_source_intersection(self):
+        response = APIClient().get(RANDOM, {"tag": "微辣", "source": "canteen"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["dish"]["id"], self.dish_a.id)
+
+    def test_random_multiple_tags_are_intersected(self):
+        response = APIClient().get(RANDOM, {"tag": "微辣,热乎的"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["dish"]["id"], self.dish_a.id)
+
+    def test_random_unknown_tag_returns_404(self):
+        response = APIClient().get(RANDOM, {"tag": "凉的"})
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("凉的", response.json()["message"])
+
+    def test_dish_list_can_filter_by_tag(self):
+        response = APIClient().get(DISHES, {"tag": "微辣"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["total"], 2)
+
+    def test_dish_payload_carries_tags(self):
+        response = APIClient().get(f"/api/dishes/{self.dish_a.id}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["dish"]["tags"], ["微辣", "热乎的"])
+
+
+class DishTagLevelTests(BaseApiTest):
+    """两级标签：一级（美食/奶茶/甜点）必选，二级（微辣…）可选且只对美食出现。"""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.c_food = DishTag.objects.create(name="美食", kind=DishTag.Kind.CATEGORY, sort=1)
+        cls.c_milk = DishTag.objects.create(name="奶茶", kind=DishTag.Kind.CATEGORY, sort=2)
+        cls.c_dessert = DishTag.objects.create(name="甜点", kind=DishTag.Kind.CATEGORY, sort=3)
+        cls.t_spicy = DishTag.objects.create(name="微辣", kind=DishTag.Kind.TASTE, sort=110)
+        # 牛肉拉面：美食 + 微辣；干拌面：美食（没有二级）；烤冷面：奶茶
+        cls.dish_a.tags.set([cls.c_food, cls.t_spicy])
+        cls.dish_b.tags.set([cls.c_food])
+        cls.dish_night.tags.set([cls.c_milk])
+
+    def test_level1_tags_only_returns_categories(self):
+        response = APIClient().get(TAGS, {"level": 1})
+        self.assertEqual(response.status_code, 200, response.content)
+        items = response.json()["data"]["items"]
+        self.assertEqual([tag["name"] for tag in items], ["美食", "奶茶"])
+        self.assertEqual({tag["level"] for tag in items}, {1})
+
+    def test_level2_tags_scoped_to_category(self):
+        food = APIClient().get(TAGS, {"level": 2, "category": "美食"}).json()["data"]["items"]
+        self.assertEqual([tag["name"] for tag in food], ["微辣"])
+        # 奶茶没有二级标签：前端据此不弹二级框
+        milk = APIClient().get(TAGS, {"level": 2, "category": "奶茶"}).json()["data"]["items"]
+        self.assertEqual(milk, [])
+
+    def test_random_filters_by_level1_category(self):
+        for _ in range(6):
+            response = APIClient().get(RANDOM, {"category": "奶茶"})
+            self.assertEqual(response.status_code, 200, response.content)
+            dish = response.json()["data"]["dish"]
+            self.assertEqual(dish["categoryTag"], "奶茶")
+            self.assertEqual(dish["id"], self.dish_night.id)
+
+    def test_random_combines_category_and_level2_tag(self):
+        response = APIClient().get(RANDOM, {"category": "美食", "tag": "微辣"})
+        self.assertEqual(response.status_code, 200, response.content)
+        dish = response.json()["data"]["dish"]
+        self.assertEqual(dish["id"], self.dish_a.id)
+        self.assertEqual(dish["categoryTag"], "美食")
+        self.assertEqual(dish["tags"], ["微辣"])
+
+    def test_random_tag_not_applicable_to_category_returns_404(self):
+        response = APIClient().get(RANDOM, {"category": "奶茶", "tag": "微辣"})
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("奶茶", response.json()["message"])
+
+    def test_dish_payload_separates_level1_and_level2(self):
+        body = APIClient().get(f"/api/dishes/{self.dish_b.id}/").json()["data"]["dish"]
+        self.assertEqual(body["categoryTag"], "美食")
+        self.assertEqual(body["tags"], [])
+
+    def test_dish_list_filters_level2_tag(self):
+        response = APIClient().get(DISHES, {"tag": "微辣"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["total"], 1)
+
+
+class SeedTagInvariantTests(TestCase):
+    """``seed`` 出来的每道菜都必须有一个一级标签；奶茶/甜点不带二级标签。"""
+
+    def test_every_seeded_dish_has_exactly_one_level1_tag(self):
+        call_command("seed", verbosity=0)
+        for dish in Dish.objects.prefetch_related("tags"):
+            level1 = [tag for tag in dish.tags.all() if tag.is_category]
+            self.assertEqual(len(level1), 1, f"{dish.name} 的一级标签数量不对：{level1}")
+
+    def test_milk_and_dessert_dishes_have_no_level2_tags(self):
+        call_command("seed", verbosity=0)
+        for dish in Dish.objects.prefetch_related("tags"):
+            group = next(tag.name for tag in dish.tags.all() if tag.is_category)
+            if group in {"奶茶", "甜点"}:
+                level2 = [tag.name for tag in dish.tags.all() if not tag.is_category]
+                self.assertEqual(level2, [], f"{dish.name} 不该有二级标签：{level2}")
 
 
 class CheckinTests(BaseApiTest):
@@ -538,3 +686,125 @@ class VoteReviewTests(BaseApiTest):
         response = creator.post(f"{VOTES}{review_id}/review/", {}, format="json")
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn("复审投票", response.json()["message"])
+
+
+class DishCommentTests(BaseApiTest):
+    """菜品评论：列表免登录可看，发表与打卡同规格（已登录 + 已核验 + 未禁言），
+    文字 ≤100 字符 + 最多 1 张图。"""
+
+    def comments_url(self, dish_id: int) -> str:
+        return f"/api/dishes/{dish_id}/comments/"
+
+    def detail_url(self, dish_id: int) -> str:
+        return f"/api/dishes/{dish_id}/"
+
+    def test_list_is_public_and_starts_empty(self):
+        response = APIClient().get(self.comments_url(self.dish_a.id))
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()["data"]
+        self.assertEqual(data["total"], 0)
+        self.assertEqual(data["items"], [])
+
+    def test_create_requires_login(self):
+        response = APIClient().post(
+            self.comments_url(self.dish_a.id), {"text": "好吃"}, format="json"
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["code"], "UNAUTHORIZED")
+
+    def test_create_requires_verified_student(self):
+        """已注册但没核验学号：与打卡同规格，403 UNVERIFIED。"""
+        client, _ = self.new_client("cm_g")
+        response = client.post(
+            self.comments_url(self.dish_a.id), {"text": "还没核验能发吗"}, format="json"
+        )
+        self.assertEqual(response.status_code, 403, response.content)
+        self.assertEqual(response.json()["code"], "UNVERIFIED")
+
+    def test_create_then_anyone_can_read(self):
+        author = self.verified_client("cm_a")
+        created = author.post(
+            self.comments_url(self.dish_a.id), {"text": "分量足，汤头很鲜"}, format="json"
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        body = created.json()
+        self.assertEqual(body["message"], "评论成功")
+        self.assertEqual(body["data"]["total"], 1)
+        self.assertEqual(body["data"]["comment"]["who"], "张同学")
+
+        # 匿名也能看
+        listing = APIClient().get(self.comments_url(self.dish_a.id)).json()["data"]
+        self.assertEqual(listing["total"], 1)
+        self.assertEqual(listing["items"][0]["text"], "分量足，汤头很鲜")
+        self.assertFalse(listing["items"][0]["isMine"])
+        self.assertTrue(listing["items"][0]["at"] > 0)
+
+        # 作者自己看得到 isMine，菜品详情带 commentCount
+        mine = author.get(self.comments_url(self.dish_a.id)).json()["data"]["items"]
+        self.assertTrue(mine[0]["isMine"])
+        detail = APIClient().get(self.detail_url(self.dish_a.id)).json()["data"]["dish"]
+        self.assertEqual(detail["commentCount"], 1)
+
+    def test_text_limit_is_100_characters(self):
+        client = self.verified_client("cm_b")
+        ok = client.post(
+            self.comments_url(self.dish_a.id), {"text": "好" * 100}, format="json"
+        )
+        self.assertEqual(ok.status_code, 201, ok.content)
+
+        too_long = client.post(
+            self.comments_url(self.dish_b.id), {"text": "好" * 101}, format="json"
+        )
+        self.assertEqual(too_long.status_code, 400)
+        self.assertEqual(too_long.json()["code"], "INVALID_DATA")
+        self.assertIn("100", too_long.json()["message"])
+
+    def test_blank_comment_rejected(self):
+        client = self.verified_client("cm_c")
+        response = client.post(self.comments_url(self.dish_a.id), {"text": "   "}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["code"], "INVALID_DATA")
+
+    def test_image_only_comment_is_allowed(self):
+        """只配一张图、不写字也算一条评论；图片走 base64 落盘。"""
+        import base64
+        import tempfile
+        from io import BytesIO
+
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.new("RGB", (8, 8), (200, 120, 60)).save(buf, "JPEG")
+        data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+        client = self.verified_client("cm_d")
+        with tempfile.TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
+            response = client.post(
+                self.comments_url(self.dish_a.id), {"image": data_url}, format="json"
+            )
+            self.assertEqual(response.status_code, 201, response.content)
+            comment = response.json()["data"]["comment"]
+            self.assertEqual(comment["text"], "")
+            self.assertTrue(comment["image"].startswith("http"))
+            self.assertIn("/media/comments/", comment["image"])
+
+    def test_muted_user_blocked(self):
+        client = self.verified_client("cm_e", "20230002", "李同学", "外国语学院")
+        user = User.objects.get(username="cm_e")
+        user.status = User.Status.MUTED
+        user.ban_until = timezone.now() + timedelta(days=1)
+        user.save(update_fields=["status", "ban_until"])
+
+        response = client.post(
+            self.comments_url(self.dish_a.id), {"text": "禁言还能发吗"}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["code"], "BANNED")
+
+    def test_unknown_dish_returns_404(self):
+        client = self.verified_client("cm_f")
+        self.assertEqual(APIClient().get(self.comments_url(999999)).status_code, 404)
+        self.assertEqual(APIClient().get(self.detail_url(999999)).status_code, 404)
+        self.assertEqual(
+            client.post(self.comments_url(999999), {"text": "hi"}, format="json").status_code, 404
+        )

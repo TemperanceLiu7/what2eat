@@ -21,7 +21,7 @@ python -m pip install -r requirements.txt
 cp .env.example .env          # Windows: copy .env.example .env（不改也能跑，dev 有默认值）
 
 python manage.py migrate
-python manage.py seed         # 6 个档口 + 16 个菜品 + 1 条演示学籍
+python manage.py seed         # 8 个档口 + 21 个菜品 + 1 条演示学籍
 python manage.py seed --admin # 可选：再建后台账号 admin / admin123456
 python manage.py runserver    # http://127.0.0.1:8000
 ```
@@ -59,7 +59,7 @@ backend/
 │   ├── middleware.py          # 最小 CORS 中间件（不引 django-cors-headers）
 │   ├── urls.py                # /admin /api /api/schema /api/docs /media
 │   ├── wsgi.py / asgi.py
-├── core/                      # 唯一业务 app（9 张表都在这）
+├── core/                      # 唯一业务 app（12 张表都在这）
 │   ├── models.py              # 9 个 model
 │   ├── admin.py               # 菜品维护 / 举报审核 / 禁言解禁
 │   ├── serializers.py         # 输出含 camelCase 别名，输入做严格校验
@@ -110,14 +110,17 @@ backend/
 
 ---
 
-## 四、数据模型（9 张表）
+## 四、数据模型（12 张表）
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `users` | `student_id`(unique, null) `name` `college` `role`(student/admin) `status`(normal/muted/banned) `ban_until` `report_count` | 继承 `AbstractUser`；`AUTH_USER_MODEL="core.User"` |
 | `shops` | `name` `type`(canteen/takeout/restaurant/night) `location` `image` `status` | 档口 |
-| `dishes` | `shop`(FK) `name` `image` `description` `price`(decimal) `category` `likes` `favorites` | 菜品；`(shop,name)` 唯一 |
+| `dishes` | `shop`(FK) `name` `image` `description` `price`(decimal) `category` `tags`(M2M) `likes` `favorites` | 菜品；`(shop,name)` 唯一 |
+| `dish_tags` | `name`(unique) `kind`(category/taste/temp) `sort` | 两级标签：一级分类（美食/奶茶/甜点，每道菜必有一个）+ 二级口味/温度（微辣、热乎的…）；标签是字段，不写在菜名里 |
 | `checkins` | `user`(FK) `content` `image` `dish`(FK null) `created_at` | 打卡 |
+| `dish_comments` | `dish`(FK) `user`(FK) `text`(≤100 字符) `image`(最多 1 张) `created_at` | 菜品评论 |
+| `media_blobs` | `name`(unique) `content_type` `size` `data` `created_at` | 上传图片本体存库，云平台文件系统易失时兜底 |
 | `likes` | `user` `target_type` `target_id` | 联合唯一 `(user,target_type,target_id)` |
 | `favorites` | 同上 | 同上 |
 | `reports` | `reporter` `reported` `target_type` `target_id` `reason` `status`(pending/approved/rejected) `result` `created_at` | 举报 |
@@ -142,8 +145,12 @@ backend/
 | POST | `/api/auth/token/` | 否 | 登录（账号或学号都行） |
 | POST | `/api/auth/token/refresh/` | 否 | 刷新 access |
 | POST | `/api/auth/bind-student/` | 是 | 学号+姓名+学院 三重核验并绑定 |
-| GET | `/api/dishes/random/?source=` | 可选 | 加权随机单条；`source=all/canteen/takeout/restaurant/night` |
-| GET | `/api/dishes/` | 可选 | 分页列表，支持 `source/shop/category/search/ordering` |
+| GET | `/api/dishes/random/?source=&tag=` | 可选 | 加权随机单条；`source=all/canteen/takeout/restaurant/night`；`tag` 硬过滤（可重复传，取交集） |
+| GET | `/api/dishes/tags/` | 否 | 可选标签列表（只返回有菜的），`{items:[{name,kind,dishCount}],total}` |
+| GET | `/api/dishes/` | 可选 | 分页列表，支持 `source/tag/shop/category/search/ordering` |
+| GET | `/api/dishes/{id}/` | 否 | 菜品详情（带 `tags` / `commentCount`） |
+| GET | `/api/dishes/{id}/comments/` | 否 | 评论列表（免登录可看） |
+| POST | `/api/dishes/{id}/comments/` | 是 | 发评论（需已核验且未禁言；≤100 字符 + 最多 1 张图） |
 | POST | `/api/checkins/` | 是 | 发布打卡（需已核验且未禁言） |
 | GET | `/api/checkins/` | 可选 | 分页列表，支持 `mine/dish/search` |
 | POST | `/api/likes/toggle/` | 是 | 点赞/取消，`{target_type,target_id}` |
@@ -217,8 +224,8 @@ backend/
 ```bash
 python manage.py check                              # System check identified no issues (0 silenced)
 python manage.py makemigrations --check --dry-run   # No changes detected
-python manage.py test                               # 28 个用例全部通过
-python manage.py seed                               # 6 档口 / 16 菜品 / 3 学籍
+python manage.py test                               # 60 个用例全部通过
+python manage.py seed                               # 8 档口 / 21 菜品 / 3 学籍
 python manage.py spectacular --file schema.yaml --fail-on-warn   # 13 条路径，0 warning
 python smoke_test.py --base http://127.0.0.1:8000/api           # 真实 HTTP 全链路 29 项
 ```
@@ -280,7 +287,7 @@ pip install -r requirements-prod.txt          # 含 gunicorn + whitenoise + 两�
 
 python manage.py migrate --no-input            # 建表
 python manage.py collectstatic --no-input      # 后台静态文件，WhiteNoise 会直接发，不需要 Nginx
-python manage.py seed --admin                  # 演示数据：6 档口 / 16 菜品 / 后台账号
+python manage.py seed --admin                  # 演示数据：8 档口 / 21 菜品 / 后台账号
 python manage.py import_students data/students.csv --reset   # 学籍白名单（36 人）
 
 gunicorn config.wsgi:application -b 0.0.0.0:$PORT -w 2 --threads 4 --timeout 60

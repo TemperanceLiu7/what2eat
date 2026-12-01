@@ -10,7 +10,19 @@ from __future__ import annotations
 from django.conf import settings
 from rest_framework import serializers
 
-from .models import Checkin, Dish, Favorite, Like, Report, Shop, TargetType, User, Vote, VoteRecord
+from .models import (
+    Checkin,
+    Dish,
+    DishComment,
+    Favorite,
+    Like,
+    Report,
+    Shop,
+    TargetType,
+    User,
+    Vote,
+    VoteRecord,
+)
 
 # 前端首页靠 emoji 占位，库里没有这个字段，按分类/来源算出来
 SOURCE_LABELS = {
@@ -172,13 +184,17 @@ class DishSerializer(serializers.ModelSerializer):
     heat = serializers.IntegerField(read_only=True)
     liked = serializers.SerializerMethodField()
     favorited = serializers.SerializerMethodField()
+    commentCount = serializers.SerializerMethodField()
+    categoryTag = serializers.SerializerMethodField()
+    tags = serializers.SerializerMethodField()
 
     class Meta:
         model = Dish
         fields = (
             "id", "name", "shopId", "shop", "image", "description", "desc",
             "price", "category", "emoji", "likes", "favorites", "heat",
-            "source", "sourceLabel", "liked", "favorited",
+            "source", "sourceLabel", "liked", "favorited", "commentCount",
+            "categoryTag", "tags",
         )
         read_only_fields = fields
 
@@ -208,6 +224,25 @@ class DishSerializer(serializers.ModelSerializer):
     def get_favorited(self, obj: Dish) -> bool:
         favorited = self.context.get("favorited_dish_ids")
         return bool(favorited is not None and obj.id in favorited)
+
+    def get_commentCount(self, obj: Dish) -> int:
+        """评论条数：queryset 里 annotate 过就直接用，没有才回查一次。"""
+        annotated = getattr(obj, "comment_count", None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.comments.count()
+
+    def get_tags(self, obj: Dish) -> list[str]:
+        """二级标签（口味/温度），按 sort 输出；一级标签单独走 categoryTag。"""
+        level2 = [tag for tag in obj.tags.all() if not tag.is_category]
+        return [tag.name for tag in sorted(level2, key=lambda t: (t.sort, t.id))]
+
+    def get_categoryTag(self, obj: Dish) -> str:
+        """一级标签（美食/奶茶/甜点）；每道菜都应该有一个。"""
+        for tag in obj.tags.all():
+            if tag.is_category:
+                return tag.name
+        return ""
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +368,64 @@ class CheckinCreateSerializer(serializers.Serializer):
         required=False,
         default=Checkin.Visibility.PUBLIC,
         error_messages={"invalid_choice": "visibility 只能是 public / private"},
+    )
+
+
+# ---------------------------------------------------------------------------
+# 菜品评论
+# ---------------------------------------------------------------------------
+class DishCommentSerializer(serializers.ModelSerializer):
+    """一条评论：谁说的、说了什么、配了什么图、什么时候。"""
+
+    user = UserBriefSerializer(read_only=True)
+    userId = serializers.SerializerMethodField()
+    who = serializers.SerializerMethodField()
+    dishId = serializers.SerializerMethodField()
+    image = serializers.SerializerMethodField()
+    at = serializers.SerializerMethodField()
+    createdAt = serializers.SerializerMethodField()
+    isMine = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DishComment
+        fields = (
+            "id", "dishId", "user", "userId", "who", "text", "image",
+            "at", "created_at", "createdAt", "isMine",
+        )
+        read_only_fields = fields
+
+    def get_userId(self, obj: DishComment):
+        return obj.user_id
+
+    def get_who(self, obj: DishComment) -> str:
+        return obj.user.name or obj.user.username
+
+    def get_dishId(self, obj: DishComment):
+        return obj.dish_id
+
+    def get_image(self, obj: DishComment) -> str:
+        return absolute_url(self, obj.image)
+
+    def get_at(self, obj: DishComment) -> int:
+        return int(obj.created_at.timestamp() * 1000)
+
+    def get_createdAt(self, obj: DishComment) -> str:
+        return obj.created_at.isoformat()
+
+    def get_isMine(self, obj: DishComment) -> bool:
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return bool(user and user.is_authenticated and obj.user_id == user.id)
+
+
+class DishCommentCreateSerializer(serializers.Serializer):
+    """POST /api/dishes/{id}/comments/ 的入参：text ≤ 100 字符，image 是 base64。"""
+
+    text = serializers.CharField(
+        required=False, allow_blank=True, default="", trim_whitespace=True
+    )
+    image = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=7_000_000
     )
 
 

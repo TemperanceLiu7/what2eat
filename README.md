@@ -14,7 +14,7 @@
 - 接口文档 <https://what2eat-api-production.up.railway.app/api/docs/>
 - 后台管理 <https://what2eat-api-production.up.railway.app/admin/>
 
-线上版本连**真实后端**（构建时 `VITE_API_BASE` 指向 Railway），数据在 PostgreSQL 里，种子数据 6 个档口 / 16 道菜。
+线上版本连**真实后端**（构建时 `VITE_API_BASE` 指向 Railway），数据在 PostgreSQL 里，种子数据 8 个档口 / 21 道菜。
 
 部署形态：前端 Netlify 静态托管，后端 Railway（Django + gunicorn + PostgreSQL）。代码同时推送到 `Ares5807/what2eat` 与 `TemperanceLiu7/what2eat`，两个仓库内容一致。
 
@@ -106,7 +106,7 @@ VITE_API_BASE=http://127.0.0.1:8000/api \
 - 下方一行提示：「由投票 #12 复审而来，参与人数扩大到 9 人」
 - 原投票被复审后，「申请复审」按钮自动消失（后端返回 `reviewedBy: true`）
 
-**已验证**（`python manage.py test core`，33 个用例全绿）：
+**已验证**（`python manage.py test core`，60 个用例全绿）：
 
 ```
 结算 passed need=2

@@ -4,8 +4,12 @@
     POST   /api/auth/token/              登录，返回 access/refresh
     POST   /api/auth/token/refresh/      刷新
     POST   /api/auth/bind-student/       学号 + 姓名 + 学院 三重核验
-    GET    /api/dishes/random/?source=   加权随机（排除最近 4 条打卡）
-    GET    /api/dishes/                  分页列表
+    GET    /api/dishes/random/?source=&tag=  加权随机（tag 硬过滤，排除最近 4 条打卡）
+    GET    /api/dishes/tags/             可选标签（只列有菜的）
+    GET    /api/dishes/                  分页列表（支持 source / tag / 搜索）
+    GET    /api/dishes/{id}/             菜品详情（详情页用）
+    GET    /api/dishes/{id}/comments/    评论列表（免登录可看）
+    POST   /api/dishes/{id}/comments/    发表评论（与打卡同规格：已核验 + 未禁言）
     POST   /api/checkins/                发布打卡
     GET    /api/checkins/                分页列表
     POST   /api/likes/toggle/            点赞 / 取消
@@ -32,7 +36,14 @@ urlpatterns = [
     path("auth/bind-student/", views.BindStudentView.as_view(), name="bind-student"),
     # 菜品
     path("dishes/random/", views.RandomDishView.as_view(), name="dish-random"),
+    path("dishes/tags/", views.DishTagListView.as_view(), name="dish-tags"),
     path("dishes/", views.DishListView.as_view(), name="dish-list"),
+    path("dishes/<int:pk>/", views.DishDetailView.as_view(), name="dish-detail"),
+    path(
+        "dishes/<int:pk>/comments/",
+        views.DishCommentListCreateView.as_view(),
+        name="dish-comments",
+    ),
     # 打卡
     path("checkins/", views.CheckinListCreateView.as_view(), name="checkin-list"),
     path("checkins/<int:pk>/", views.CheckinDetailView.as_view(), name="checkin-detail"),

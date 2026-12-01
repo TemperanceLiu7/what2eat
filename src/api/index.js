@@ -68,19 +68,31 @@ const http = {
     )
   },
 
-  // 该来源下没有菜时后端可能回 404，对页面来说就是「没抽到」，返回 null 更顺手
-  async pickRandom(source = 'all', exclude = []) {
+  // 该来源 / 该标签组合下没有菜时后端回 404，对页面来说就是「没抽到」，返回 null 更顺手
+  // category = 一级标签（美食/奶茶/甜点），tag = 二级标签（微辣/偏甜…，可空）
+  // exclude = 「最近摇到」里要一起避开的菜品 ID，都不是硬条件
+  async pickRandom(source = 'all', { category = '', tag = '', exclude = [] } = {}) {
     try {
+      const params = { source }
+      if (category) params.category = category
+      if (tag) params.tag = tag
       const ids = Array.isArray(exclude) ? exclude.filter(Boolean) : []
-      const res = await get('/dishes/random/', {
-        source,
-        ...(ids.length ? { exclude: ids.join(',') } : {}),
-      })
+      if (ids.length) params.exclude = ids.join(',')
+      const res = await get('/dishes/random/', params)
       return res.data?.dish || res.data || null
     } catch (err) {
       if (err?.status === 404) return null
       throw err
     }
+  },
+
+  // 摇一摇的标签选项：level=1 一级（美食/奶茶/甜点），level=2 二级（可带 category 限定）
+  async listDishTags({ level = '', category = '' } = {}) {
+    const params = {}
+    if (level) params.level = level
+    if (category) params.category = category
+    const res = await get('/dishes/tags/', params)
+    return res.data?.items || []
   },
 
   async toggleLike(targetType, targetId) {
@@ -179,6 +191,33 @@ const http = {
     return items.map((d) => ({ ...d, heat: d.heat ?? (d.likes || 0) + (d.favorites || 0) }))
   },
 
+  // 单个菜品（详情页用，带 commentCount）
+  async getDish(id) {
+    const res = await get(`/dishes/${encodeURIComponent(id)}/`)
+    return res.data?.dish || res.data || null
+  },
+
+  // 评论列表：免登录也能看
+  async listDishComments(id, { page = 1, pageSize = 20 } = {}) {
+    const res = await get(`/dishes/${encodeURIComponent(id)}/comments/`, {
+      page,
+      page_size: pageSize,
+    })
+    const items = res.data?.items || []
+    return {
+      items: Array.isArray(items) ? items : [],
+      total: res.data?.total ?? (Array.isArray(items) ? items.length : 0),
+    }
+  },
+
+  // 发评论：需登录；image 传 base64 data URL，不配图就留空
+  addDishComment(id, { text = '', image = '' } = {}) {
+    return asResult(
+      () => post(`/dishes/${encodeURIComponent(id)}/comments/`, { text, image }),
+      (res) => ({ comment: res.data?.comment || null, total: res.data?.total ?? null }),
+    )
+  },
+
   async logout() {
     clearTokens()
     return { ok: true, message: '已退出登录' }
@@ -209,7 +248,8 @@ const impl = http
 export const verifyStudent = (params) => impl.verifyStudent(params)
 export const login = (params) => impl.login(params)
 export const register = (params) => impl.register(params)
-export const pickRandom = (source, exclude) => impl.pickRandom(source, exclude)
+export const pickRandom = (source, params) => impl.pickRandom(source, params)
+export const listDishTags = (params) => impl.listDishTags(params)
 export const toggleLike = (targetType, targetId) => impl.toggleLike(targetType, targetId)
 export const toggleFavorite = (targetType, targetId) => impl.toggleFavorite(targetType, targetId)
 export const favoriteDishes = () => impl.favoriteDishes()
@@ -223,6 +263,9 @@ export const recognizeImage = (image) => impl.recognizeImage(image)
 export const loadPreferences = () => impl.loadPreferences()
 export const listVotes = (filter) => impl.listVotes(filter)
 export const listDishes = (params) => impl.listDishes(params)
+export const getDish = (id) => impl.getDish(id)
+export const listDishComments = (id, params) => impl.listDishComments(id, params)
+export const addDishComment = (id, params) => impl.addDishComment(id, params)
 export const logout = () => impl.logout()
 export const report = (params) => impl.report(params)
 

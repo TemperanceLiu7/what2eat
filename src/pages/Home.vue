@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { SOURCES } from '@/constants/sources'
-import { listDishes, pickRandom, toggleFavorite, toggleLike } from '@/api'
+import { listDishTags, listDishes, pickRandom, toggleFavorite, toggleLike } from '@/api'
 import { eatenDishIds, pushEaten, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import { useIsMobile } from '@/composables/useIsMobile'
@@ -16,6 +16,81 @@ const dish = ref(null)
 const rolling = ref(false)
 // 抽签序号：让「同一道菜再次中签」也能重播入场动画（key 里带上它）
 const drawSeq = ref(0)
+
+// 标签分两级：一级（美食/奶茶/甜点，每道菜必有一个）先选；
+// 二级（微辣/偏甜/热乎的…，可以没有）只在一级选了「美食」时出现，选了就硬过滤。
+const GROUP_KEY = 'what2eat:drawGroup'
+const TAG_KEY = 'what2eat:drawTag'
+const GROUP_ICON = { 美食: '🍚', 奶茶: '🥤', 甜点: '🍰' }
+
+function readStore(key) {
+  try {
+    return localStorage.getItem(key) || ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStore(key, value) {
+  try {
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+  } catch {
+    /* 无痕模式下写不进去，不影响本次使用 */
+  }
+}
+
+const group = ref(readStore(GROUP_KEY))
+const groups = ref([])
+const tag = ref(readStore(TAG_KEY))
+const tags = ref([])
+
+/** 换范围 / 换标签时清掉上一道，免得旧结果还挂在「只要微辣」下面 */
+function clearResult() {
+  dish.value = null
+  liked.value = false
+  faved.value = false
+}
+
+function selectSource(key) {
+  if (source.value === key) return
+  source.value = key
+  clearResult()
+}
+
+/** 二级标签随一级变：奶茶/甜点下没有二级标签，框就不渲染 */
+async function loadSubTags() {
+  if (!group.value) {
+    tags.value = []
+    return
+  }
+  tags.value = await listDishTags({ level: 2, category: group.value })
+  if (tag.value && !tags.value.some((t) => t.name === tag.value)) {
+    tag.value = ''
+    writeStore(TAG_KEY, '')
+  }
+}
+
+async function selectGroup(name) {
+  if (group.value === name) return
+  group.value = name
+  writeStore(GROUP_KEY, name)
+  tag.value = ''
+  writeStore(TAG_KEY, '')
+  clearResult()
+  try {
+    await loadSubTags()
+  } catch {
+    tags.value = []
+  }
+}
+
+function pickTag(name) {
+  if (tag.value === name) return
+  tag.value = name
+  writeStore(TAG_KEY, name)
+  clearResult()
+}
 
 // 各主题横幅贴纸（右上角 / 左下角）与抽签彩带配色
 const STICKERS = {
@@ -64,13 +139,29 @@ const hot = computed(() =>
 
 onMounted(async () => {
   try {
-    dishes.value = await listDishes()
+    const [list, groupList] = await Promise.all([listDishes(), listDishTags({ level: 1 })])
+    dishes.value = list
+    groups.value = groupList
+    // 记着的一级标签如果没菜了，就退回第一个（美食）
+    if (!groupList.some((g) => g.name === group.value)) {
+      group.value = groupList[0]?.name || ''
+      writeStore(GROUP_KEY, group.value)
+    }
+    await loadSubTags()
   } catch {
     dishes.value = []
   }
 })
 
 const recent = computed(() => ui.eaten.slice(0, 3))
+
+/** 底部提示里的「当前范围」：来源 · 一级标签 · 二级标签 拼成一行 */
+const scopeText = computed(() => {
+  const parts = [SOURCES.find((s) => s.key === source.value)?.label || '全部']
+  if (group.value) parts.push(group.value)
+  if (tag.value) parts.push(`只要${tag.value}`)
+  return parts.join(' · ')
+})
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -93,12 +184,26 @@ async function roll() {
   rolling.value = true
   await sleep(520) // 与 CSS 里的 --draw-dur 对齐
   try {
-    const picked = await pickRandom(source.value, eatenDishIds())
+    const picked = await pickRandom(source.value, {
+      category: group.value,
+      tag: tag.value,
+      exclude: eatenDishIds(),
+    })
+    if (!picked) {
+      toast(
+        tag.value
+          ? `「${group.value}」里暂时没有「${tag.value}」的菜，换个标签试试`
+          : group.value
+            ? `「${group.value}」下暂时没有菜`
+            : '这个范围暂时没有菜',
+      )
+      return
+    }
     dish.value = picked
     drawSeq.value += 1
     syncFlags(picked)
-    if (picked) pushEaten(picked)
-    if (picked) burstConfetti()
+    pushEaten(picked)
+    burstConfetti()
   } catch (err) {
     toast(err?.message || '抽签失败，请稍后再试')
   } finally {
@@ -235,12 +340,56 @@ onMounted(async () => {
         :key="s.key"
         class="category"
         :class="{ active: source === s.key }"
-        @click="source = s.key"
+        @click="selectSource(s.key)"
       >
         <span class="category-icon">{{ s.emoji }}</span>
         <span class="category-label">{{ s.label }}</span>
       </button>
     </nav>
+
+    <!-- 一级标签：今天想享受什么，每道菜都有归属，必选 -->
+    <section v-if="groups.length" class="group-nav card" aria-label="今天想享受">
+      <div class="tag-head">
+        <span class="tag-label">今天想享受</span>
+        <span class="tag-note">
+          {{ groups.find((g) => g.name === group)?.dishCount || 0 }} 道可选
+        </span>
+      </div>
+      <div class="tag-chips">
+        <button
+          v-for="g in groups"
+          :key="g.name"
+          class="chip group-chip"
+          :class="{ active: group === g.name }"
+          @click="selectGroup(g.name)"
+        >
+          <span class="chip-emoji" aria-hidden="true">{{ GROUP_ICON[g.name] || '🍽️' }}</span>
+          {{ g.name }}
+        </button>
+      </div>
+    </section>
+
+    <!-- 二级标签：只有「美食」这类有口味可挑的才出现；奶茶/甜点不弹这个框 -->
+    <section v-if="tags.length" class="tag-nav card" aria-label="口味标签">
+      <div class="tag-head">
+        <span class="tag-label">口味</span>
+        <span class="tag-note">
+          {{ tag ? `只会抽到带「${tag}」的菜` : '不挑也行，随便抽' }}
+        </span>
+      </div>
+      <div class="tag-chips">
+        <button class="chip" :class="{ active: !tag }" @click="pickTag('')">不限</button>
+        <button
+          v-for="t in tags"
+          :key="t.name"
+          class="chip"
+          :class="{ active: tag === t.name }"
+          @click="pickTag(t.name)"
+        >
+          {{ t.name }}
+        </button>
+      </div>
+    </section>
 
     <div class="home-grid">
       <section class="draw card">
@@ -283,6 +432,18 @@ onMounted(async () => {
               </ul>
 
               <p class="slot-desc">{{ dish.desc }}</p>
+
+              <ul v-if="dish.categoryTag || dish.tags?.length" class="slot-tags">
+                <li v-if="dish.categoryTag" class="slot-tag group">{{ dish.categoryTag }}</li>
+                <li
+                  v-for="t in dish.tags || []"
+                  :key="t"
+                  class="slot-tag"
+                  :class="{ hit: t === tag }"
+                >
+                  {{ t }}
+                </li>
+              </ul>
             </div>
 
           <div v-else key="empty" class="slot-inner slot-wait">
@@ -309,12 +470,15 @@ onMounted(async () => {
           <template v-else-if="isMobile && motionState === 'off'">这个设备不支持甩动，点按钮抽也一样。</template>
           <template v-else-if="isMobile">点按钮抽签，或甩一下手机。</template>
           当前范围
-          <b>{{ SOURCES.find((s) => s.key === source).label }}</b>
+          <b>{{ scopeText }}</b>
         </p>
 
         <div v-if="dish" class="result-actions">
           <UButton plain size="small" @click="fav">{{ faved ? '已收藏' : '收藏' }}</UButton>
           <UButton plain size="small" @click="like">{{ liked ? '已点赞' : '点赞' }}</UButton>
+          <UButton plain size="small" @click="router.push(`/dish/${dish.id}`)">
+            {{ dish.commentCount ? `评论 ${dish.commentCount}` : '评论' }}
+          </UButton>
           <UButton plain size="small" @click="router.push('/checkin')">去打卡</UButton>
         </div>
       </section>
@@ -533,6 +697,66 @@ onMounted(async () => {
 .category-label { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
 .category.active .category-label { color: var(--hot); font-weight: 700; }
 
+/* ---------- 一级标签框（今天想享受：美食 / 奶茶 / 甜点） ---------- */
+.group-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+  margin-bottom: 12px;
+}
+
+.group-chip {
+  gap: 6px;
+  padding: 8px 16px;
+  font-weight: 600;
+}
+
+.chip-emoji {
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* ---------- 二级标签框（口味：微辣 / 偏甜 …） ---------- */
+.tag-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+}
+
+.tag-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tag-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  letter-spacing: 0.04em;
+}
+
+.tag-note {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag-chips .chip {
+  padding: 7px 12px;
+  font-size: var(--fs-sm);
+}
+
 /* ---------- 主栅格 ---------- */
 .home-grid {
   display: grid;
@@ -702,6 +926,42 @@ onMounted(async () => {
   margin-right: auto;
 }
 
+/* 菜上的标签：抽到就写在这儿，命中的那一个填色 */
+.slot-tags {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.slot-tag {
+  padding: 4px 10px;
+  border: 1px dashed var(--brand-line);
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+}
+
+.slot-tag.hit {
+  border-style: solid;
+  border-color: transparent;
+  background: var(--brand-grad);
+  color: #fff;
+}
+
+/* 一级标签（美食/奶茶/甜点）：素一点，别和选中的口味抢色 */
+.slot-tag.group {
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+}
+
 /* 结果入场：一次性淡入 + 4px 位移，不做离场动画（避免 out-in 卡住新内容） */
 .slot-dish {
   animation: slot-in 0.18s var(--ease-out);
@@ -860,6 +1120,12 @@ onMounted(async () => {
   .category-nav { padding: 14px 4px; gap: 0; }
   .category-icon { width: 46px; height: 46px; font-size: 22px; border-radius: 14px; }
   .category-label { font-size: 11px; }
+  .tag-nav { padding: 12px 14px; gap: 8px; }
+  .group-nav { padding: 12px 14px; gap: 8px; }
+  .group-chip { padding: 7px 13px; font-size: 12px; }
+  .tag-head { flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+  .tag-chips { gap: 6px; }
+  .tag-chips .chip { padding: 6px 10px; font-size: 12px; }
   .home-grid {
     grid-template-columns: 1fr;
   }
@@ -874,6 +1140,7 @@ onMounted(async () => {
   }
   .result-actions {
     justify-content: stretch;
+    flex-wrap: wrap;
   }
   .result-actions > * {
     flex: 1;

@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 const routes = [
   { path: '/', redirect: '/personal' },
   { path: '/draw', name: 'home', component: () => import('@/pages/Home.vue'), meta: { title: '随机推荐' } },
+  { path: '/dish/:id', name: 'dish', component: () => import('@/pages/DishDetail.vue'), meta: { title: '菜品详情' } },
   { path: '/checkin', name: 'checkin', component: () => import('@/pages/Checkin.vue'), meta: { title: '备餐打卡' } },
   { path: '/vote', name: 'vote', component: () => import('@/pages/Vote.vue'), meta: { title: '吃不吃投票' } },
   { path: '/personal', name: 'personal', component: () => import('@/pages/Personal.vue'), meta: { title: '个人' } },

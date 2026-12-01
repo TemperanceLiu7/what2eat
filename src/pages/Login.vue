@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { bindStudent, isVerified, login, register, ui } from '@/stores/app'
+import { bindStudent, isLoggedIn, isVerified, login, register, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import { useIsMobile } from '@/composables/useIsMobile'
 import UField from '@/ui/UField.vue'
@@ -29,6 +29,14 @@ const form = ref({
 })
 
 const redirect = computed(() => route.query.redirect || '/')
+
+// 已登录但还没核验：直接进核验步骤，别让人再输一遍密码
+onMounted(() => {
+  if (isLoggedIn.value && !isVerified.value) {
+    step.value = 'verify'
+    tab.value = 'verify'
+  }
+})
 
 const title = computed(() => {
   if (step.value === 'verify') return '完成学号核验'

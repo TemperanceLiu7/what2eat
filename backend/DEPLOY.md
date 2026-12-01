@@ -2,7 +2,7 @@
 
 本指南配套 `render.yaml`，把 `backend/` 这套 Django 服务部署到云端，并让前端连上真实接口。
 
-**已验证**（本机 Python 3.14 + Django 5.2.19）：`manage.py check` 0 issues、9 张表迁移成功、`manage.py test core` 33 个用例全绿、前端 `vite build` 构建通过。
+**已验证**（本机 Python 3.14 + Django 5.2.19）：`manage.py check` 0 issues、12 张表迁移成功、`manage.py test core` 60 个用例全绿、前端 `vite build` 构建通过。
 
 ---
 
@@ -63,8 +63,8 @@ gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --threads 4 --
 python manage.py migrate --no-input && python manage.py bootstrap && gunicorn config.wsgi:application ...
 ```
 
-- `migrate`：建 9 张表
-- `bootstrap`：幂等导入 6 个档口 / 16 道菜 + `data/students.csv` 里的学籍（不内置任何假学籍），并按环境变量建后台账号
+- `migrate`：建 12 张表
+- `bootstrap`：幂等导入 8 个档口 / 21 道菜 + `data/students.csv` 里的学籍（不内置任何假学籍），并按环境变量建后台账号
 - 三条命令都能重复执行，每次部署或重启都安全（已实测连跑两次，数据不重复）
 
 后台账号在 **Environment → ADMIN_PASSWORD** 里填（蓝图里已声明为 `sync:false`，
@@ -80,7 +80,7 @@ python manage.py migrate --no-input && python manage.py bootstrap && gunicorn co
 | 地址 | 期望结果 |
 | --- | --- |
 | `https://<服务名>.onrender.com/api/health/` | `{"ok":true,"data":{"database":"up","dishes":16,...}}` |
-| `https://<服务名>.onrender.com/api/dishes/` | 返回 `{"ok":true,"data":{"items":[...]}}`，16 个菜品 |
+| `https://<服务名>.onrender.com/api/dishes/` | 返回 `{"ok":true,"data":{"items":[...]}}`，21 个菜品 |
 | `https://<服务名>.onrender.com/api/dishes/random/?source=canteen` | 返回一道食堂菜 |
 | `https://<服务名>.onrender.com/api/docs/` | Swagger 接口文档 |
 | `https://<服务名>.onrender.com/admin/` | Django 后台登录页 |

@@ -155,7 +155,7 @@ Successfully installed Django-5.2.x psycopg-3.x gunicorn-x whitenoise-x
 Listening at: http://0.0.0.0:8080
 [boot] 2/3 migrate OK
 Running migrations: No migrations to apply.   ← 关键：连对了库
-[boot] 3/3 bootstrap OK                 ← 6 档口 / 16 菜 / 36 学籍
+[boot] 3/3 bootstrap OK                 ← 8 档口 / 21 菜 / 36 学籍
 [boot] 启动链结束，转为等待 gunicorn（此后的日志都是请求日志）
 ```
 
@@ -171,8 +171,8 @@ Running migrations: No migrations to apply.   ← 关键：连对了库
 
 | 打开 | 期望 |
 | --- | --- |
-| `https://<你的域名>/api/health/` | `{"ok":true,"data":{"database":"up","dishes":16,"shops":6,"students":36}}` |
-| `https://<你的域名>/api/dishes/` | 16 道菜 |
+| `https://<你的域名>/api/health/` | `{"ok":true,"data":{"database":"up","dishes":21,"shops":8,"students":36}}` |
+| `https://<你的域名>/api/dishes/` | 21 道菜 |
 | `https://<你的域名>/api/docs/` | Swagger 能打开 |
 | `https://<你的域名>/admin/` | `admin` + 你设的密码能登录 |
 
@@ -283,6 +283,6 @@ NODE_VERSION  = 22
 - 前端 <https://what2eat-campus.netlify.app>（Netlify 从 fork `TemperanceLiu7/what2eat` 自动构建，`pnpm run build` → `dist`）
 - 后端 <https://what2eat-api-production.up.railway.app>（Railway Docker + gunicorn，`[boot] PORT='8080'`）
 - 数据库 **Railway PostgreSQL `what2eat-db`**（内网 `what2eat-db.railway.internal:5432`，库名 `railway`），
-  容器启动自动迁移 + 种子（6 档口 / 16 菜 / 36 学籍来自 `backend/data/students.csv`）
+  容器启动自动迁移 + 种子（8 档口 / 21 菜 / 36 学籍来自 `backend/data/students.csv`）
 - 图片识别 `/api/recognize/`：`LLM_API_KEY` + `deepseek-chat`，实测三张真实菜品照 `ready:true` 并返回合理菜名
 - 学籍核验 `/api/auth/bind-student/`：真实学号 + 姓名 + 学院三项全对才通过；`/api/health/` 的 `students` 计数会随绑定递减
