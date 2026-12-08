@@ -83,19 +83,24 @@ class Command(BaseCommand):
 
         existing = User.objects.filter(username=username).first()
         if existing:
-            # 已存在就只补齐权限，不改密码（避免每次部署把人工改过的密码冲掉）
-            changed = []
+            # 安全：同名账号如果本来不是超管，可能是学生自己注册的，不能静默提权，
+            # 否则任何知道这个名字的人都能靠一次部署拿到后台权限。
             if not existing.is_superuser:
-                existing.is_superuser = True
-                changed.append("is_superuser")
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"  已存在普通账号 {username}，跳过提权。"
+                        "如果它就是后台账号，请手动把 is_staff / is_superuser 置 True 并重设密码。"
+                    )
+                )
+                return
+
+            # 已经是超管：只补 is_staff，不改密码（避免每次部署把人工改过的密码冲掉）
             if not existing.is_staff:
                 existing.is_staff = True
-                changed.append("is_staff")
-            if changed:
-                existing.save(update_fields=changed)
-                self.stdout.write(f"  已存在账号 {username}，补齐权限：{', '.join(changed)}")
+                existing.save(update_fields=["is_staff"])
+                self.stdout.write(f"  已存在后台账号 {username}，补齐 is_staff")
             else:
-                self.stdout.write(f"  已存在账号 {username}，跳过")
+                self.stdout.write(f"  已存在后台账号 {username}，跳过")
             return
 
         if not password:
