@@ -14,7 +14,7 @@
 - 接口文档 <https://what2eat-api-production.up.railway.app/api/docs/>
 - 后台管理 <https://what2eat-api-production.up.railway.app/admin/>
 
-线上版本连**真实后端**（构建时 `VITE_API_BASE` 指向 Railway），数据在 PostgreSQL 里，种子数据 8 个档口 / 21 道菜。
+线上版本连**真实后端**（构建时 `VITE_API_BASE` 指向 Railway），数据在 PostgreSQL 里，种子数据 17 个档口 / 18 道菜。
 
 部署形态：前端 Netlify 静态托管，后端 Railway（Django + gunicorn + PostgreSQL）。代码同时推送到 `Ares5807/what2eat` 与 `TemperanceLiu7/what2eat`，两个仓库内容一致。
 

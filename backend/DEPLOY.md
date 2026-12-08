@@ -64,7 +64,7 @@ python manage.py migrate --no-input && python manage.py bootstrap && gunicorn co
 ```
 
 - `migrate`：建 12 张表
-- `bootstrap`：幂等导入 8 个档口 / 21 道菜 + `data/students.csv` 里的学籍（不内置任何假学籍），并按环境变量建后台账号
+- `bootstrap`：幂等导入 17 个档口 / 18 道菜 + `data/students.csv` 里的学籍（不内置任何假学籍），并按环境变量建后台账号
 - 三条命令都能重复执行，每次部署或重启都安全（已实测连跑两次，数据不重复）
 
 后台账号在 **Environment → ADMIN_PASSWORD** 里填（蓝图里已声明为 `sync:false`，

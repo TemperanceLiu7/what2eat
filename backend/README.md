@@ -21,7 +21,7 @@ python -m pip install -r requirements.txt
 cp .env.example .env          # Windows: copy .env.example .env（不改也能跑，dev 有默认值）
 
 python manage.py migrate
-python manage.py seed         # 8 个档口 + 21 个菜品 + 1 条演示学籍
+python manage.py seed         # 17 个档口 + 18 个菜品（学籍由 import_students 导入）
 python manage.py seed --admin # 可选：再建后台账号 admin / admin123456
 python manage.py runserver    # http://127.0.0.1:8000
 ```
@@ -228,7 +228,7 @@ backend/
 python manage.py check                              # System check identified no issues (0 silenced)
 python manage.py makemigrations --check --dry-run   # No changes detected
 python manage.py test                               # 60 个用例全部通过
-python manage.py seed                               # 8 档口 / 21 菜品 / 3 学籍
+python manage.py seed                               # 17 档口 / 18 菜品 / 学籍见 import_students
 python manage.py spectacular --file schema.yaml --fail-on-warn   # 13 条路径，0 warning
 python smoke_test.py --base http://127.0.0.1:8000/api           # 真实 HTTP 全链路 29 项
 ```
@@ -290,7 +290,7 @@ pip install -r requirements-prod.txt          # 含 gunicorn + whitenoise + 两�
 
 python manage.py migrate --no-input            # 建表
 python manage.py collectstatic --no-input      # 后台静态文件，WhiteNoise 会直接发，不需要 Nginx
-python manage.py seed --admin                  # 演示数据：8 档口 / 21 菜品 / 后台账号
+python manage.py seed --admin                  # 演示数据：17 档口 / 18 菜品 / 后台账号
 python manage.py import_students data/students.csv --reset   # 学籍白名单（36 人）
 
 gunicorn config.wsgi:application -b 0.0.0.0:$PORT -w 2 --threads 4 --timeout 60

@@ -197,6 +197,11 @@ const emptyHint = computed(() => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/** 图片加载失败（老数据指向已清空的文件）就把相片收起来，别留一个空框 */
+function dropPhoto() {
+  if (dish.value) dish.value.image = ''
+}
+
 /** 接口会带 liked / favorited；没带就查本地状态 */
 function syncFlags(d) {
   if (!d) {
@@ -469,31 +474,40 @@ onMounted(async () => {
           </div>
 
           <div v-else-if="dish" :key="`${dish.id}-${drawSeq}`" class="slot-inner slot-dish">
-              <p class="slot-no num">第 {{ drawSeq }} 次</p>
-              <h2 class="slot-name">{{ dish.name }}</h2>
-              <p class="slot-shop">{{ dish.shop?.name }}</p>
-              <p class="slot-loc">{{ dish.shop?.location }}</p>
+              <div class="slot-body" :class="{ 'has-photo': dish.image }">
+                <!-- 有图的菜直接摆照片：白边 + 胶带，像贴在手帐上的一张小相片 -->
+                <figure v-if="dish.image" class="dish-photo">
+                  <img :src="dish.image" :alt="dish.name" decoding="async" @error="dropPhoto" />
+                </figure>
 
-              <ul class="slot-meta">
-                <li class="price num">¥{{ dish.price }}</li>
-                <li>{{ dish.category }}</li>
-                <li>{{ dish.sourceLabel }}</li>
-                <li class="heat">热度 <span class="num">{{ heat }}</span></li>
-              </ul>
+                <div class="slot-copy">
+                  <p class="slot-no num">第 {{ drawSeq }} 次</p>
+                  <h2 class="slot-name">{{ dish.name }}</h2>
+                  <p class="slot-shop">{{ dish.shop?.name }}</p>
+                  <p class="slot-loc">{{ dish.shop?.location }}</p>
 
-              <p class="slot-desc">{{ dish.desc }}</p>
+                  <ul class="slot-meta">
+                    <li class="price num">¥{{ dish.price }}</li>
+                    <li>{{ dish.category }}</li>
+                    <li>{{ dish.sourceLabel }}</li>
+                    <li class="heat">热度 <span class="num">{{ heat }}</span></li>
+                  </ul>
 
-              <ul v-if="dish.categoryTag || dish.tags?.length" class="slot-tags">
-                <li v-if="dish.categoryTag" class="slot-tag group">{{ dish.categoryTag }}</li>
-                <li
-                  v-for="t in dish.tags || []"
-                  :key="t"
-                  class="slot-tag"
-                  :class="{ hit: t === tag }"
-                >
-                  {{ t }}
-                </li>
-              </ul>
+                  <p class="slot-desc">{{ dish.desc }}</p>
+
+                  <ul v-if="dish.categoryTag || dish.tags?.length" class="slot-tags">
+                    <li v-if="dish.categoryTag" class="slot-tag group">{{ dish.categoryTag }}</li>
+                    <li
+                      v-for="t in dish.tags || []"
+                      :key="t"
+                      class="slot-tag"
+                      :class="{ hit: t === tag }"
+                    >
+                      {{ t }}
+                    </li>
+                  </ul>
+                </div>
+              </div>
             </div>
 
           <div v-else key="empty" class="slot-inner slot-wait">
@@ -916,6 +930,71 @@ onMounted(async () => {
   width: 100%;
 }
 
+/* ---------- 结果卡：左照片 + 右信息 ---------- */
+.slot-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: center;
+}
+
+/* 有图才两列；没图的菜（比如清单里没配图的那道）保持原来的居中单列 */
+.slot-body.has-photo {
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  gap: 22px;
+  text-align: left;
+}
+
+.slot-copy {
+  min-width: 0;
+}
+
+.slot-body.has-photo .slot-meta,
+.slot-body.has-photo .slot-tags {
+  justify-content: flex-start;
+}
+
+.slot-body.has-photo .slot-desc {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+/* 照片：米白相纸 + 顶部一小段和纸胶带，轻微倾斜 */
+.dish-photo {
+  position: relative;
+  margin: 0;
+  padding: 7px 7px 9px;
+  background: var(--cream);
+  border-radius: 4px;
+  box-shadow: var(--shadow-sm);
+  transform: rotate(-1.4deg);
+}
+
+.dish-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 2px;
+  background: var(--surface-soft);
+  /* 商品图大多是白底，加一圈细线才看得出这是一张相片 */
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+
+.dish-photo::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 64px;
+  height: 15px;
+  transform: translateX(-50%) rotate(-2.5deg);
+  background: rgba(233, 180, 76, 0.55);
+  border-left: 1px dashed rgba(255, 255, 255, 0.5);
+  border-right: 1px dashed rgba(255, 255, 255, 0.5);
+}
+
 .slot-no {
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -1191,6 +1270,24 @@ onMounted(async () => {
   }
   .slot {
     min-height: 250px;
+  }
+  /* 手机上照片垫在上面、信息在下面，回到居中排版 */
+  .slot-body.has-photo {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    text-align: center;
+  }
+  .slot-body.has-photo .slot-meta,
+  .slot-body.has-photo .slot-tags {
+    justify-content: center;
+  }
+  .slot-body.has-photo .slot-desc {
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .dish-photo {
+    max-width: 230px;
+    margin: 0 auto;
   }
   .shake-btn {
     max-width: none;

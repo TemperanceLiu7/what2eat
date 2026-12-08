@@ -6,7 +6,7 @@
     python manage.py migrate --no-input && python manage.py bootstrap && gunicorn ...
 
 做的事：
-1. 调 ``seed``：6 个档口 / 16 道菜（按名字 upsert，重复执行不产生脏数据）
+1. 调 ``seed``：18 个档口 / 19 道菜（按名字 upsert，重复执行不产生脏数据）
    并清掉历史遗留的假学籍（张同学 20230001 / 李同学 20230002 / 王同学 20230003）
 2. 调 ``import_students`` 导入 ``data/students.csv``：真实班级学籍白名单
    （seed 里那 3 条是演示用的占位账号，真实同学注册要靠这一步）
