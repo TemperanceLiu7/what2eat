@@ -21,7 +21,16 @@ const drawSeq = ref(0)
 // 二级（微辣/偏甜/热乎的…，可以没有）只在一级选了「美食」时出现，选了就硬过滤。
 const GROUP_KEY = 'what2eat:drawGroup'
 const TAG_KEY = 'what2eat:drawTag'
+const PRICE_KEY = 'what2eat:drawPrice'
 const GROUP_ICON = { 美食: '🍚', 奶茶: '🥤', 甜点: '🍰' }
+
+// 价位档：两端都含（10 元的菜在「0-10」和「10-20」里都算），最后一档只给下限
+const PRICE_RANGES = [
+  { key: '0-10', label: '0–10 元', min: 0, max: 10 },
+  { key: '10-20', label: '10–20 元', min: 10, max: 20 },
+  { key: '20-30', label: '20–30 元', min: 20, max: 30 },
+  { key: '30+', label: '30 元以上', min: 30, max: null },
+]
 
 function readStore(key) {
   try {
@@ -44,6 +53,9 @@ const group = ref(readStore(GROUP_KEY))
 const groups = ref([])
 const tag = ref(readStore(TAG_KEY))
 const tags = ref([])
+// 价位：空字符串表示不限
+const priceKey = ref(readStore(PRICE_KEY))
+const priceRange = computed(() => PRICE_RANGES.find((p) => p.key === priceKey.value) || null)
 
 /** 换范围 / 换标签时清掉上一道，免得旧结果还挂在「只要微辣」下面 */
 function clearResult() {
@@ -89,6 +101,14 @@ function pickTag(name) {
   if (tag.value === name) return
   tag.value = name
   writeStore(TAG_KEY, name)
+  clearResult()
+}
+
+/** 换价位：空字符串 = 不限 */
+function pickPrice(key) {
+  if (priceKey.value === key) return
+  priceKey.value = key
+  writeStore(PRICE_KEY, key)
   clearResult()
 }
 
@@ -138,6 +158,11 @@ const hot = computed(() =>
 )
 
 onMounted(async () => {
+  // 记着的价位如果不在档位表里（旧版本留下的），就当没选
+  if (priceKey.value && !PRICE_RANGES.some((p) => p.key === priceKey.value)) {
+    priceKey.value = ''
+    writeStore(PRICE_KEY, '')
+  }
   try {
     const [list, groupList] = await Promise.all([listDishes(), listDishTags({ level: 1 })])
     dishes.value = list
@@ -155,12 +180,19 @@ onMounted(async () => {
 
 const recent = computed(() => ui.eaten.slice(0, 3))
 
-/** 底部提示里的「当前范围」：来源 · 一级标签 · 二级标签 拼成一行 */
+/** 底部提示里的「当前范围」：来源 · 一级标签 · 二级标签 · 价位 拼成一行 */
 const scopeText = computed(() => {
   const parts = [SOURCES.find((s) => s.key === source.value)?.label || '全部']
   if (group.value) parts.push(group.value)
   if (tag.value) parts.push(`只要${tag.value}`)
+  if (priceRange.value) parts.push(priceRange.value.label)
   return parts.join(' · ')
+})
+
+/** 没抽到时说清是哪几层条件卡住了 */
+const emptyHint = computed(() => {
+  const filtered = source.value !== 'all' || group.value || tag.value || priceRange.value
+  return filtered ? `「${scopeText.value}」这个组合暂时没有菜，换个条件试试` : '这个范围暂时没有菜'
 })
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -187,16 +219,12 @@ async function roll() {
     const picked = await pickRandom(source.value, {
       category: group.value,
       tag: tag.value,
+      priceMin: priceRange.value?.min ?? null,
+      priceMax: priceRange.value?.max ?? null,
       exclude: eatenDishIds(),
     })
     if (!picked) {
-      toast(
-        tag.value
-          ? `「${group.value}」里暂时没有「${tag.value}」的菜，换个标签试试`
-          : group.value
-            ? `「${group.value}」下暂时没有菜`
-            : '这个范围暂时没有菜',
-      )
+      toast(emptyHint.value)
       return
     }
     dish.value = picked
@@ -387,6 +415,28 @@ onMounted(async () => {
           @click="pickTag(t.name)"
         >
           {{ t.name }}
+        </button>
+      </div>
+    </section>
+
+    <!-- 价位：预算筛选，档位两端都含；不选就是不限 -->
+    <section class="tag-nav price-nav card" aria-label="价位">
+      <div class="tag-head">
+        <span class="tag-label">预算</span>
+        <span class="tag-note">
+          {{ priceRange ? `只抽 ${priceRange.label}的菜` : '不挑也行，随便抽' }}
+        </span>
+      </div>
+      <div class="tag-chips price-chips">
+        <button class="chip" :class="{ active: !priceRange }" @click="pickPrice('')">不限</button>
+        <button
+          v-for="p in PRICE_RANGES"
+          :key="p.key"
+          class="chip"
+          :class="{ active: priceKey === p.key }"
+          @click="pickPrice(p.key)"
+        >
+          {{ p.label }}
         </button>
       </div>
     </section>
@@ -755,6 +805,16 @@ onMounted(async () => {
 .tag-chips .chip {
   padding: 7px 12px;
   font-size: var(--fs-sm);
+}
+
+/* ---------- 价位框（预算：0–10 / 10–20 / 30 以上） ---------- */
+.price-chips .chip {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.price-chips .chip.active {
+  box-shadow: 0 4px 12px var(--brand-glow);
 }
 
 /* ---------- 主栅格 ---------- */

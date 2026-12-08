@@ -145,7 +145,7 @@ backend/
 | POST | `/api/auth/token/` | 否 | 登录（账号或学号都行） |
 | POST | `/api/auth/token/refresh/` | 否 | 刷新 access |
 | POST | `/api/auth/bind-student/` | 是 | 学号+姓名+学院 三重核验并绑定 |
-| GET | `/api/dishes/random/?source=&tag=` | 可选 | 加权随机单条；`source=all/canteen/takeout/restaurant/night`；`tag` 硬过滤（可重复传，取交集） |
+| GET | `/api/dishes/random/?source=&category=&tag=&price_min=&price_max=` | 可选 | 加权随机单条；`source=all/canteen/takeout/restaurant/night`；`category` 一级标签、`tag` 二级标签（可重复传，取交集）、`price_min/price_max` 价位（元，两端含）都是硬过滤 |
 | GET | `/api/dishes/tags/` | 否 | 可选标签列表（只返回有菜的），`{items:[{name,kind,dishCount}],total}` |
 | GET | `/api/dishes/` | 可选 | 分页列表，支持 `source/tag/shop/category/search/ordering` |
 | GET | `/api/dishes/{id}/` | 否 | 菜品详情（带 `tags` / `commentCount`） |
@@ -187,10 +187,13 @@ backend/
 
 **`GET /api/dishes/random/?source=canteen`** —— 加权随机
 1. 候选池 = 该来源下 `shop.status=open` 的菜品；
-2. 已登录用户取最近 `RECOMMEND_RECENT_LIMIT`（默认 4）条打卡的 `dish_id` 从池中剔除；
-3. 若剔除后为空（都吃过了）退回完整池，保证一定抽得到；
-4. 权重 `w = 1 + (likes + favorites) * 0.06`，用 `random.choices` 按权重抽 1 条；
-5. 返回 `data.dish`，附带 `source`、`poolSize`、`excludedCount`、本次权重；该来源没菜 → 404 `NOT_FOUND`（前端当作「没抽到」）。
+2. 再按 `category`（一级标签）、`tag`（二级标签，可多个取交集）、`price_min/price_max`（价位，元，两端都含）做硬过滤；
+3. 已登录用户取最近 `RECOMMEND_RECENT_LIMIT`（默认 4）条打卡的 `dish_id` 从池中剔除；
+4. 若剔除后为空（都吃过了）退回完整池，保证一定抽得到；
+5. 权重 `w = 1 + (likes + favorites) * 0.06`，用 `random.choices` 按权重抽 1 条；
+6. 返回 `data.dish`，附带 `source`、`category`、`tags`、`priceRange`、`poolSize`、`excludedCount`、本次权重；
+   过滤后没菜 → 404 `NOT_FOUND`，提示里会带上卡住的条件（前端当作「没抽到」）。
+   `price_min` / `price_max` 单独出现就是单边限制（如只要 10 元以内就传 `price_max=10`），非数字或下限大于上限 → 400 `INVALID_DATA`。
 
 **`POST /api/checkins/`** —— 打卡
 1. `ensure_can_publish`：未登录 401、未核验 `UNVERIFIED`、禁言/封禁 `BANNED`；

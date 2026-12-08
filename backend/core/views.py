@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import random
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.auth import authenticate
@@ -123,6 +124,16 @@ CATEGORY_PARAM = OpenApiParameter(
     OpenApiTypes.STR,
     description="一级标签（每道菜必有一个）：美食 / 奶茶 / 甜点",
 )
+PRICE_MIN_PARAM = OpenApiParameter(
+    "price_min",
+    OpenApiTypes.NUMBER,
+    description="价位下限（元，含端点）；只传一头就是单边限制",
+)
+PRICE_MAX_PARAM = OpenApiParameter(
+    "price_max",
+    OpenApiTypes.NUMBER,
+    description="价位上限（元，含端点）；0-10 元就传 price_max=10",
+)
 
 
 def parse_tags(request) -> list[str]:
@@ -152,6 +163,51 @@ def filter_by_category(queryset, category: str):
     return queryset.filter(
         tags__kind=DishTag.Kind.CATEGORY, tags__name=category
     ).distinct()
+
+
+def parse_price_range(request) -> tuple[Decimal | None, Decimal | None]:
+    """价位区间：``?price_min=0&price_max=10``，两端都含。
+
+    只传一头表示单边限制（如 ``price_max=10`` 就是「10 块以内」），都不传则不限。
+    非数字或下限大于上限都按参数错误处理，避免静默抽错价位。
+    """
+    def read(name: str) -> Decimal | None:
+        raw = (request.query_params.get(name) or "").strip()
+        if not raw:
+            return None
+        try:
+            value = Decimal(raw)
+        except (InvalidOperation, ValueError):
+            raise ApiError(INVALID_DATA, f"{name} 必须是数字（元）")
+        if not value.is_finite():
+            raise ApiError(INVALID_DATA, f"{name} 必须是数字（元）")
+        if value < 0:
+            raise ApiError(INVALID_DATA, f"{name} 不能是负数")
+        return value.quantize(Decimal("0.01"))
+
+    low, high = read("price_min"), read("price_max")
+    if low is not None and high is not None and low > high:
+        raise ApiError(INVALID_DATA, "price_min 不能大于 price_max")
+    return low, high
+
+
+def format_price_range(low: Decimal | None, high: Decimal | None) -> str:
+    """把区间写成中文，用在「没抽到」的提示里。"""
+
+    def money(value: Decimal) -> str:
+        # 12.00 → 12、9.50 → 9.5，避免提示里出现一串小数点
+        text = format(value, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return text
+
+    if low is not None and high is not None:
+        return f"{money(low)}–{money(high)} 元"
+    if low is not None:
+        return f"{money(low)} 元以上"
+    if high is not None:
+        return f"{money(high)} 元以内"
+    return "不限价位"
 
 
 # ---------------------------------------------------------------------------
@@ -385,6 +441,8 @@ class RandomDishView(APIView):
     ``category`` 是**一级标签硬过滤**（每道菜必有一个：美食 / 奶茶 / 甜点）；
     ``tag`` 是**二级标签硬过滤**（微辣 / 偏甜 …，可以没有）。两个都是硬条件：
     抽出来的每一道都必然同时带选中的一级与二级标签。
+    ``price_min`` / ``price_max`` 是**价位硬过滤**（两端都含），用来实现
+    「只抽 10-20 元」这种预算筛选。
     抽完仍然排除自己最近 ``RECOMMEND_RECENT_LIMIT``（默认 4）条打卡里的菜品，
     但如果这个范围里的菜都吃过了，就退回该范围的完整候选池（依然保证匹配）。
     """
@@ -397,13 +455,15 @@ class RandomDishView(APIView):
         summary="加权随机抽一道菜",
         description=(
             "权重 = 1 + (likes + favorites) × 0.06；已登录用户排除自己最近 4 条打卡里的菜品。"
-            "category（一级标签）与 tag（二级标签）都是硬过滤。"
+            "category（一级标签）、tag（二级标签）与 price_min/price_max（价位，含端点）都是硬过滤。"
             "该来源 / 该组合下没有菜品时返回 404（前端视为「没抽到」）。"
         ),
         parameters=[
             SOURCE_PARAM,
             CATEGORY_PARAM,
             TAG_PARAM,
+            PRICE_MIN_PARAM,
+            PRICE_MAX_PARAM,
             OpenApiParameter(
                 "exclude",
                 OpenApiTypes.STR,
@@ -420,6 +480,7 @@ class RandomDishView(APIView):
             )
         tags = parse_tags(request)
         category = parse_category(request)
+        price_min, price_max = parse_price_range(request)
 
         queryset = (
             Dish.objects.select_related("shop")
@@ -436,17 +497,27 @@ class RandomDishView(APIView):
             queryset = queryset.filter(
                 tags__kind__in=[DishTag.Kind.TASTE, DishTag.Kind.TEMP], tags__name=name
             )
+        # 价位：两端都含，只传一头就是单边限制
+        if price_min is not None:
+            queryset = queryset.filter(price__gte=price_min)
+        if price_max is not None:
+            queryset = queryset.filter(price__lte=price_max)
 
         pool = list(queryset)
         if not pool:
-            if tags:
-                label = "·".join(tags)
-                scope = f"{category}里" if category else ""
-                raise ApiError(
-                    NOT_FOUND, f"{scope}暂时没有同时带「{label}」标签的菜，换个标签试试", 404
-                )
+            # 把当前所有条件拼进提示，用户才知道是哪一层卡住了
+            conditions = []
             if category:
-                raise ApiError(NOT_FOUND, f"「{category}」下暂时没有菜", 404)
+                conditions.append(category)
+            if tags:
+                conditions.append("·".join(tags))
+            if price_min is not None or price_max is not None:
+                conditions.append(format_price_range(price_min, price_max))
+            if conditions:
+                scope = f"「{'·'.join(conditions)}」"
+                has_price = price_min is not None or price_max is not None
+                hint = "换个价位或标签试试" if has_price else "换个标签试试"
+                raise ApiError(NOT_FOUND, f"{scope}这个组合暂时没有菜，{hint}", 404)
             # 前端把 404 当作「这个来源没菜」，会显示空状态而不是报错
             raise ApiError(NOT_FOUND, "这个来源暂时没有菜品", 404)
 
@@ -483,6 +554,10 @@ class RandomDishView(APIView):
                 "source": source,
                 "category": category,
                 "tags": tags,
+                "priceRange": {
+                    "min": None if price_min is None else float(price_min),
+                    "max": None if price_max is None else float(price_max),
+                },
                 "weight": round(weights[picked_index], 4),
                 "poolSize": len(candidates),
                 "excludedCount": len(recent_set),

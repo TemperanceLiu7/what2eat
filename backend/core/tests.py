@@ -213,6 +213,61 @@ class RandomDishTests(BaseApiTest):
             self.assertEqual(response.json()["data"]["dish"]["id"], dishes[4].id)
 
 
+class PriceRangeTests(BaseApiTest):
+    """价位筛选：price_min / price_max 都是硬过滤，两端含端点。
+
+    基础数据：牛肉拉面 13 元、干拌面 11 元（食堂），烤冷面 9 元（小摊）。
+    """
+
+    def test_price_max_only_limits_cheap_dishes(self):
+        for _ in range(5):
+            response = APIClient().get(RANDOM, {"price_max": "10"})
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(response.json()["data"]["dish"]["id"], self.dish_night.id)
+
+    def test_price_min_only_drops_cheaper_dishes(self):
+        seen = set()
+        for _ in range(15):
+            response = APIClient().get(RANDOM, {"price_min": "11"})
+            self.assertEqual(response.status_code, 200, response.content)
+            seen.add(response.json()["data"]["dish"]["id"])
+        self.assertEqual(seen, {self.dish_a.id, self.dish_b.id})
+
+    def test_price_range_is_inclusive_on_both_ends(self):
+        response = APIClient().get(RANDOM, {"price_min": "13", "price_max": "13"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["dish"]["id"], self.dish_a.id)
+
+    def test_price_range_echoed_in_payload(self):
+        body = APIClient().get(RANDOM, {"price_min": "0", "price_max": "10"}).json()
+        self.assertEqual(body["data"]["priceRange"], {"min": 0.0, "max": 10.0})
+
+    def test_price_combines_with_source(self):
+        """小摊只有 9 元的烤冷面：10-20 元 + 小摊必然抽空。"""
+        response = APIClient().get(
+            RANDOM, {"source": "night", "price_min": "10", "price_max": "20"}
+        )
+        self.assertEqual(response.status_code, 404)
+        body = response.json()
+        self.assertEqual(body["code"], "NOT_FOUND")
+        self.assertIn("10–20 元", body["message"])
+
+    def test_empty_price_bucket_message_mentions_range(self):
+        response = APIClient().get(RANDOM, {"source": "canteen", "price_max": "10"})
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("10 元以内", response.json()["message"])
+
+    def test_invalid_price_params(self):
+        for params in (
+            {"price_min": "abc"},
+            {"price_max": "-1"},
+            {"price_min": "20", "price_max": "10"},
+        ):
+            response = APIClient().get(RANDOM, params)
+            self.assertEqual(response.status_code, 400, params)
+            self.assertEqual(response.json()["code"], "INVALID_DATA")
+
+
 class DishTagTests(BaseApiTest):
     """摇一摇的标签筛选：标签是菜品字段，选了就硬过滤。"""
 

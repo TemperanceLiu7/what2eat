@@ -68,14 +68,20 @@ const http = {
     )
   },
 
-  // 该来源 / 该标签组合下没有菜时后端回 404，对页面来说就是「没抽到」，返回 null 更顺手
+  // 该来源 / 该标签 / 该价位组合下没有菜时后端回 404，对页面来说就是「没抽到」，返回 null 更顺手
   // category = 一级标签（美食/奶茶/甜点），tag = 二级标签（微辣/偏甜…，可空）
+  // priceMin / priceMax = 价位区间（元，两端都含），可只传一头
   // exclude = 「最近摇到」里要一起避开的菜品 ID，都不是硬条件
-  async pickRandom(source = 'all', { category = '', tag = '', exclude = [] } = {}) {
+  async pickRandom(
+    source = 'all',
+    { category = '', tag = '', priceMin = null, priceMax = null, exclude = [] } = {},
+  ) {
     try {
       const params = { source }
       if (category) params.category = category
       if (tag) params.tag = tag
+      if (typeof priceMin === 'number') params.price_min = priceMin
+      if (typeof priceMax === 'number') params.price_max = priceMax
       const ids = Array.isArray(exclude) ? exclude.filter(Boolean) : []
       if (ids.length) params.exclude = ids.join(',')
       const res = await get('/dishes/random/', params)
