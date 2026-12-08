@@ -1,0 +1,68 @@
+name: sync-upstream
+
+# 目的：把团队仓库（upstream）的 main 合并到本 fork 的 main。
+# 本 fork 是 Railway 的部署源，因此这里一 push，Railway 就会自动构建后端。
+# 只在 fork 里运行，不会向团队仓库写任何东西。
+
+on:
+  schedule:
+    # 每 15 分钟检查一次（GitHub 定时任务在高峰期可能延迟几分钟，属正常）
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge team repo into fork
+        env:
+          # 团队仓库（只读来源）
+          UPSTREAM_REPO: Ares5807/what2eat
+          # 可选：若团队仓库是私有的，在 fork 的 Settings → Secrets 里加 SYNC_TOKEN
+          # （经典 PAT，只勾 repo 读权限即可）。公开仓库无需配置。
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          git config user.name  "sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+
+          if [ -n "${SYNC_TOKEN:-}" ]; then
+            UPSTREAM_URL="https://x-access-token:${SYNC_TOKEN}@github.com/${UPSTREAM_REPO}.git"
+          else
+            UPSTREAM_URL="https://github.com/${UPSTREAM_REPO}.git"
+          fi
+
+          git remote add upstream "$UPSTREAM_URL" 2>/dev/null || git remote set-url upstream "$UPSTREAM_URL"
+          git fetch upstream main
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "团队仓库没有新提交，跳过。"
+            exit 0
+          fi
+
+          echo "团队仓库有新提交，合并到 fork："
+          git log --oneline HEAD..upstream/main | head -20
+
+          # 合并而不是重置：这样本 fork 里的 .github/workflows 才能保留下来
+          if ! git merge --no-edit upstream/main; then
+            echo "::error::合并冲突，请人工处理（fork 里有与团队仓库冲突的改动）"
+            git merge --abort || true
+            exit 1
+          fi
+
+          git push origin HEAD:main
+          echo "已推送到 fork，Railway 会自动开始构建。"
