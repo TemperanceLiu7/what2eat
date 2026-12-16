@@ -199,8 +199,7 @@ const scopeText = computed(() => {
 /** 没抽到时说清是哪几层条件卡住了 */
 const emptyHint = computed(() => {
   // 个人来源空的时候，直接告诉用户怎么把候选池填起来
-  if (source.value === 'wanted') return '还没有想吃的菜，先给喜欢的菜点个赞或收藏'
-  if (source.value === 'eaten') return '还没有吃过的记录，先去「今天吃了啥」记一笔'
+  if (source.value === 'mine') return '还没有想吃的或吃过的菜，先去点赞、收藏或记一笔'
   const filtered = source.value !== 'all' || group.value || tag.value || priceRange.value
   return filtered ? `「${scopeText.value}」这个组合暂时没有菜，换个条件试试` : '这个范围暂时没有菜'
 })

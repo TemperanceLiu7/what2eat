@@ -95,8 +95,8 @@ TARGET_MODELS = {
     TargetType.USER: User,
 }
 VALID_SOURCES = {"all", *Shop.Type.values}
-# 「我想吃」「吃过」是跟个人数据挂钩的伪来源，不是档口类型
-PERSONAL_SOURCES = {"wanted", "eaten"}
+# 「想吃·吃过」是跟个人数据挂钩的伪来源（点赞∪收藏∪打卡过的菜），不是档口类型
+PERSONAL_SOURCES = {"mine"}
 ALL_SOURCES = VALID_SOURCES | PERSONAL_SOURCES
 # 评论正文上限：按字符算（emoji 算 1 个），与前端 [...text].length 口径一致
 COMMENT_TEXT_MAX = 100
@@ -115,7 +115,7 @@ PAGINATION_PARAMS = [
 SOURCE_PARAM = OpenApiParameter(
     "source",
     OpenApiTypes.STR,
-    description="来源：all / canteen / takeout / restaurant / night；以及个人伪来源 wanted（我想吃=点赞+收藏）/ eaten（吃过=自己记录过的），后两者需要登录。",
+    description="来源：all / canteen / takeout / restaurant / night；以及个人伪来源 mine（想吃·吃过 = 点赞 ∪ 收藏 ∪ 自己记录过的菜），需要登录。",
 )
 TAG_PARAM = OpenApiParameter(
     "tag",
@@ -480,7 +480,7 @@ class RandomDishView(APIView):
         if source not in ALL_SOURCES:
             raise ApiError(
                 INVALID_DATA,
-                "source 只能是 all / canteen / takeout / restaurant / night / wanted / eaten",
+                "source 只能是 all / canteen / takeout / restaurant / night / mine",
             )
         if source in PERSONAL_SOURCES and not request.user.is_authenticated:
             raise ApiError(UNAUTHORIZED, "请先登录", 401)
@@ -495,21 +495,17 @@ class RandomDishView(APIView):
             .prefetch_related("tags")
         )
         if source in PERSONAL_SOURCES:
-            # 「我想吃」= 点过赞 + 收藏过的菜；「吃过」= 自己打卡/记录里关联过的菜
-            if source == "wanted":
-                like_ids = Like.objects.filter(
-                    user=request.user, target_type=TargetType.DISH
-                ).values_list("target_id", flat=True)
-                fav_ids = Favorite.objects.filter(
-                    user=request.user, target_type=TargetType.DISH
-                ).values_list("target_id", flat=True)
-                personal_ids = set(like_ids) | set(fav_ids)
-            else:
-                personal_ids = set(
-                    Checkin.objects.filter(user=request.user, dish__isnull=False).values_list(
-                        "dish_id", flat=True
-                    )
-                )
+            # 「想吃·吃过」= 点赞 + 收藏 + 自己打卡/记录里关联过的菜，合成一个候选池
+            like_ids = Like.objects.filter(
+                user=request.user, target_type=TargetType.DISH
+            ).values_list("target_id", flat=True)
+            fav_ids = Favorite.objects.filter(
+                user=request.user, target_type=TargetType.DISH
+            ).values_list("target_id", flat=True)
+            eaten_ids = Checkin.objects.filter(
+                user=request.user, dish__isnull=False
+            ).values_list("dish_id", flat=True)
+            personal_ids = set(like_ids) | set(fav_ids) | set(eaten_ids)
             queryset = queryset.filter(id__in=personal_ids)
         elif source != "all":
             queryset = queryset.filter(shop__type=source)
@@ -529,13 +525,11 @@ class RandomDishView(APIView):
         pool = list(queryset)
         if not pool:
             # 个人来源优先给「怎么才能有」的提示，而不是笼统的没菜
-            if source == "wanted":
+            if source == "mine":
                 raise ApiError(
-                    NOT_FOUND, "还没有想吃的菜，先在首页给喜欢的菜点个赞或收藏", 404
-                )
-            if source == "eaten":
-                raise ApiError(
-                    NOT_FOUND, "还没有吃过的记录，先去「今天吃了啥」或打卡记一笔", 404
+                    NOT_FOUND,
+                    "还没有想吃的或吃过的菜，先去点赞、收藏或记一笔",
+                    404,
                 )
             # 把当前所有条件拼进提示，用户才知道是哪一层卡住了
             conditions = []
