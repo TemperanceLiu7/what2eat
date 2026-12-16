@@ -25,14 +25,16 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # 不落盘 GITHUB_TOKEN 的 extraheader：否则它会盖掉 SYNC_TOKEN，
+          # 拉私有团队仓库时会报 "Repository not found"
+          persist-credentials: false
 
       - name: Merge team repo into fork
         env:
           # 团队仓库（只读来源）
           UPSTREAM_REPO: Ares5807/what2eat
-          # 可选：若团队仓库是私有的，在 fork 的 Settings → Secrets 里加 SYNC_TOKEN
-          # （经典 PAT，只勾 repo 读权限即可）。公开仓库无需配置。
+          # 团队仓库是私有的，需在 fork 的 Settings → Secrets 里配 SYNC_TOKEN
+          # （经典 PAT，勾 repo 权限即可）
           SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
           set -euo pipefail
@@ -42,8 +44,10 @@ jobs:
 
           if [ -n "${SYNC_TOKEN:-}" ]; then
             UPSTREAM_URL="https://x-access-token:${SYNC_TOKEN}@github.com/${UPSTREAM_REPO}.git"
+            PUSH_URL="https://x-access-token:${SYNC_TOKEN}@github.com/${{ github.repository }}.git"
           else
             UPSTREAM_URL="https://github.com/${UPSTREAM_REPO}.git"
+            PUSH_URL="origin"
           fi
 
           git remote add upstream "$UPSTREAM_URL" 2>/dev/null || git remote set-url upstream "$UPSTREAM_URL"
@@ -64,5 +68,5 @@ jobs:
             exit 1
           fi
 
-          git push origin HEAD:main
+          git push "$PUSH_URL" HEAD:main
           echo "已推送到 fork，Railway 会自动开始构建。"
