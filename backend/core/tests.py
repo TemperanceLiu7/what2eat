@@ -1,4 +1,4 @@
-﻿"""接口自检：``python manage.py test``。
+"""接口自检：``python manage.py test``。
 
 覆盖四条核心接口的完整链路（这三条用户明确要求「完整可用」）：
 - ``/api/auth/bind-student/`` 三重核验 + 学号唯一
@@ -190,6 +190,43 @@ class RandomDishTests(BaseApiTest):
         response = APIClient().get(RANDOM, {"source": "takeout"})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["code"], "NOT_FOUND")
+
+    def test_random_wanted_requires_login(self):
+        response = APIClient().get(RANDOM, {"source": "wanted"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["code"], "UNAUTHORIZED")
+
+    def test_random_wanted_returns_liked_or_favorited_dish(self):
+        """「我想吃」= 点赞 + 收藏过的菜，且只在这两者里抽。"""
+        client, _ = self.new_client()
+        client.post(LIKE, {"target_type": "dish", "target_id": self.dish_a.id}, format="json")
+        client.post(FAVORITE, {"target_type": "dish", "target_id": self.dish_b.id}, format="json")
+        for _ in range(10):
+            response = client.get(RANDOM, {"source": "wanted"})
+            self.assertEqual(response.status_code, 200, response.content)
+            dish_id = response.json()["data"]["dish"]["id"]
+            self.assertIn(dish_id, [self.dish_a.id, self.dish_b.id])
+
+    def test_random_wanted_empty_pool_returns_404(self):
+        client, _ = self.new_client()
+        response = client.get(RANDOM, {"source": "wanted"})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["code"], "NOT_FOUND")
+
+    def test_random_eaten_returns_own_checkin_dish(self):
+        """「吃过」= 自己打卡里关联过的菜；别人的打卡不算。"""
+        client, _ = self.new_client()
+        Checkin.objects.create(user=User.objects.get(username="stu1"), dish=self.dish_a)
+        other, _ = self.new_client("stu2")
+        Checkin.objects.create(user=User.objects.get(username="stu2"), dish=self.dish_b)
+        for _ in range(10):
+            response = client.get(RANDOM, {"source": "eaten"})
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(response.json()["data"]["dish"]["id"], self.dish_a.id)
+
+    def test_random_eaten_requires_login(self):
+        response = APIClient().get(RANDOM, {"source": "eaten"})
+        self.assertEqual(response.status_code, 401)
 
     def test_random_excludes_recent_four_checkins(self):
         """4 道菜被最近打卡占掉后，只剩第 5 道可抽 —— 结果必然唯一。"""
