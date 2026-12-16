@@ -1,9 +1,9 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { SOURCES } from '@/constants/sources'
+import { PERSONAL_SOURCES, SOURCES } from '@/constants/sources'
 import { listDishTags, listDishes, pickRandom, toggleFavorite, toggleLike } from '@/api'
-import { eatenDishIds, pushEaten, ui } from '@/stores/app'
+import { eatenDishIds, isLoggedIn, pushEaten, ui } from '@/stores/app'
 import { toast } from '@/composables/useToast'
 import { useIsMobile } from '@/composables/useIsMobile'
 import UButton from '@/ui/UButton.vue'
@@ -66,6 +66,13 @@ function clearResult() {
 
 function selectSource(key) {
   if (source.value === key) return
+  // 「我想吃 / 吃过」是跟账号绑定的，没登录先去登录
+  if (PERSONAL_SOURCES.includes(key) && !isLoggedIn.value) {
+    const label = SOURCES.find((s) => s.key === key)?.label || ''
+    toast(`登录后才能按「${label}」抽签`)
+    router.push('/login')
+    return
+  }
   source.value = key
   clearResult()
 }
@@ -191,6 +198,8 @@ const scopeText = computed(() => {
 
 /** 没抽到时说清是哪几层条件卡住了 */
 const emptyHint = computed(() => {
+  // 个人来源空的时候，直接告诉用户怎么把候选池填起来
+  if (source.value === 'mine') return '还没有想吃的或吃过的菜，先去点赞、收藏或记一笔'
   const filtered = source.value !== 'all' || group.value || tag.value || priceRange.value
   return filtered ? `「${scopeText.value}」这个组合暂时没有菜，换个条件试试` : '这个范围暂时没有菜'
 })

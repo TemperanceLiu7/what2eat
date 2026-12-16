@@ -1,4 +1,4 @@
-﻿"""接口自检：``python manage.py test``。
+"""接口自检：``python manage.py test``。
 
 覆盖四条核心接口的完整链路（这三条用户明确要求「完整可用」）：
 - ``/api/auth/bind-student/`` 三重核验 + 学号唯一
@@ -188,6 +188,52 @@ class RandomDishTests(BaseApiTest):
 
     def test_random_empty_source_returns_404(self):
         response = APIClient().get(RANDOM, {"source": "takeout"})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["code"], "NOT_FOUND")
+
+    def test_random_mine_requires_login(self):
+        response = APIClient().get(RANDOM, {"source": "mine"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["code"], "UNAUTHORIZED")
+
+    def test_random_mine_pools_like_favorite_and_checkin(self):
+        """「想吃·吃过」= 点赞 ∪ 收藏 ∪ 自己打卡过的菜，只有这三个来源会进池。"""
+        client, _ = self.new_client()
+        client.post(LIKE, {"target_type": "dish", "target_id": self.dish_a.id}, format="json")
+        client.post(FAVORITE, {"target_type": "dish", "target_id": self.dish_b.id}, format="json")
+        me = User.objects.get(username="stu1")
+        # 先记一条夜市的，再用 4 条更新的打卡把它挤出「最近 4 条」的排除窗口
+        # 这 4 条用别的菜，避免把要点赞/收藏的菜也排除掉
+        other_dish = Dish.objects.create(
+            shop=self.canteen, name="窗口菜", price="9.00", category="热菜"
+        )
+        Checkin.objects.create(user=me, dish=self.dish_night)
+        for _ in range(4):
+            Checkin.objects.create(user=me, dish=other_dish)
+        allowed = {self.dish_a.id, self.dish_b.id, self.dish_night.id}
+        seen = set()
+        for _ in range(40):
+            response = client.get(RANDOM, {"source": "mine"})
+            self.assertEqual(response.status_code, 200, response.content)
+            dish_id = response.json()["data"]["dish"]["id"]
+            self.assertIn(dish_id, allowed)
+            seen.add(dish_id)
+        # 40 次抽签下，三个来源的菜都应该出现过（权重都 > 0）
+        self.assertEqual(seen, allowed)
+
+    def test_random_mine_ignores_other_users_data(self):
+        """别人点赞 / 打卡的菜不能进我的候选池。"""
+        client, _ = self.new_client()
+        other, _ = self.new_client("stu2")
+        other.post(LIKE, {"target_type": "dish", "target_id": self.dish_b.id}, format="json")
+        Checkin.objects.create(user=User.objects.get(username="stu2"), dish=self.dish_night)
+        response = client.get(RANDOM, {"source": "mine"})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["code"], "NOT_FOUND")
+
+    def test_random_mine_empty_pool_returns_404(self):
+        client, _ = self.new_client()
+        response = client.get(RANDOM, {"source": "mine"})
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["code"], "NOT_FOUND")
 
