@@ -495,14 +495,17 @@ onMounted(async () => {
                 <div class="slot-copy">
                   <p class="slot-no num">第 {{ drawSeq }} 次</p>
                   <h2 class="slot-name">{{ dish.name }}</h2>
-                  <p class="slot-shop">{{ dish.shop?.name }}</p>
-                  <p class="slot-loc">{{ dish.shop?.location }}</p>
+                  <p v-if="dish.shop" class="slot-shop">{{ dish.shop.name }}</p>
+                  <p v-if="dish.shop?.location" class="slot-loc">{{ dish.shop.location }}</p>
 
                   <ul class="slot-meta">
-                    <li class="price num">¥{{ dish.price }}</li>
-                    <li>{{ dish.category }}</li>
-                    <li>{{ dish.sourceLabel }}</li>
-                    <li class="heat">热度 <span class="num">{{ heat }}</span></li>
+                    <li v-if="dish.price != null" class="price num">¥{{ dish.price }}</li>
+                    <li v-if="dish.category">{{ dish.category }}</li>
+                    <li v-if="dish.sourceLabel">{{ dish.sourceLabel }}</li>
+                    <li v-if="!dish.fromCheckin" class="heat">
+                      热度 <span class="num">{{ heat }}</span>
+                    </li>
+                    <li v-if="dish.fromCheckin && dish.checkinWho">@{{ dish.checkinWho }} 的打卡</li>
                   </ul>
 
                   <p class="slot-desc">{{ dish.desc }}</p>
@@ -550,11 +553,13 @@ onMounted(async () => {
         </p>
 
         <div v-if="dish" class="result-actions">
-          <UButton plain size="small" @click="fav">{{ faved ? '已收藏' : '收藏' }}</UButton>
-          <UButton plain size="small" @click="like">{{ liked ? '已点赞' : '点赞' }}</UButton>
-          <UButton plain size="small" @click="router.push(`/dish/${dish.id}`)">
-            {{ dish.commentCount ? `评论 ${dish.commentCount}` : '评论' }}
-          </UButton>
+          <template v-if="dish.id">
+            <UButton plain size="small" @click="fav">{{ faved ? '已收藏' : '收藏' }}</UButton>
+            <UButton plain size="small" @click="like">{{ liked ? '已点赞' : '点赞' }}</UButton>
+            <UButton plain size="small" @click="router.push(`/dish/${dish.id}`)">
+              {{ dish.commentCount ? `评论 ${dish.commentCount}` : '评论' }}
+            </UButton>
+          </template>
           <UButton plain size="small" @click="router.push('/checkin')">去打卡</UButton>
         </div>
       </section>
