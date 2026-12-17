@@ -16,6 +16,7 @@ from django.contrib import admin, messages
 from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.models import Group
 from django.db.models import Count, F
 from django.utils import timezone
 
@@ -315,3 +316,13 @@ class VoteRecordAdmin(admin.ModelAdmin):
     search_fields = ("vote__title", "user__username", "user__name")
     list_select_related = ("vote", "user")
     readonly_fields = ("created_at",)
+
+
+# ---------------------------------------------------------------------------
+# 后台只留业务模型：Django 自带的「认证和授权 → 组」用不到，隐藏掉
+# （账号权限直接写在 User 的 role / is_staff / is_superuser 上）
+# ---------------------------------------------------------------------------
+try:
+    admin.site.unregister(Group)
+except NotRegistered:
+    pass
