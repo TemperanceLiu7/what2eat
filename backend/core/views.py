@@ -509,18 +509,21 @@ class RandomDishView(APIView):
             queryset = queryset.filter(id__in=personal_ids)
         elif source != "all":
             queryset = queryset.filter(shop__type=source)
-        # 一级标签：这道菜必须归在选中的类里
-        queryset = filter_by_category(queryset, category)
-        # 二级标签：多个取交集，一道菜必须同时带这些标签
-        for name in tags:
-            queryset = queryset.filter(
-                tags__kind__in=[DishTag.Kind.TASTE, DishTag.Kind.TEMP], tags__name=name
-            )
-        # 价位：两端都含，只传一头就是单边限制
-        if price_min is not None:
-            queryset = queryset.filter(price__gte=price_min)
-        if price_max is not None:
-            queryset = queryset.filter(price__lte=price_max)
+        # 「想吃·吃过」抽的就是自己点过赞/收藏/记过的全部菜，不再叠标签和价位筛选，
+        # 否则用户会看到「明明收藏了很多，却只抽得到一道」
+        if source not in PERSONAL_SOURCES:
+            # 一级标签：这道菜必须归在选中的类里
+            queryset = filter_by_category(queryset, category)
+            # 二级标签：多个取交集，一道菜必须同时带这些标签
+            for name in tags:
+                queryset = queryset.filter(
+                    tags__kind__in=[DishTag.Kind.TASTE, DishTag.Kind.TEMP], tags__name=name
+                )
+            # 价位：两端都含，只传一头就是单边限制
+            if price_min is not None:
+                queryset = queryset.filter(price__gte=price_min)
+            if price_max is not None:
+                queryset = queryset.filter(price__lte=price_max)
 
         pool = list(queryset)
         if not pool:

@@ -190,6 +190,8 @@ const recent = computed(() => ui.eaten.slice(0, 3))
 /** 底部提示里的「当前范围」：来源 · 一级标签 · 二级标签 · 价位 拼成一行 */
 const scopeText = computed(() => {
   const parts = [SOURCES.find((s) => s.key === source.value)?.label || '全部']
+  // 「想吃·吃过」不叠标签和价位筛选，范围里也就不写
+  if (source.value === 'mine') return parts.join(' · ')
   if (group.value) parts.push(group.value)
   if (tag.value) parts.push(`只要${tag.value}`)
   if (priceRange.value) parts.push(priceRange.value.label)
@@ -231,10 +233,11 @@ async function roll() {
   await sleep(520) // 与 CSS 里的 --draw-dur 对齐
   try {
     const picked = await pickRandom(source.value, {
-      category: group.value,
-      tag: tag.value,
-      priceMin: priceRange.value?.min ?? null,
-      priceMax: priceRange.value?.max ?? null,
+      // 个人来源不叠标签/价位：抽的是自己点过赞、收藏或记过的全部菜
+      category: source.value === 'mine' ? '' : group.value,
+      tag: source.value === 'mine' ? '' : tag.value,
+      priceMin: source.value === 'mine' ? null : (priceRange.value?.min ?? null),
+      priceMax: source.value === 'mine' ? null : (priceRange.value?.max ?? null),
       exclude: eatenDishIds(),
     })
     if (!picked) {
@@ -390,7 +393,7 @@ onMounted(async () => {
     </nav>
 
     <!-- 一级标签：今天想享受什么，每道菜都有归属，必选 -->
-    <section v-if="groups.length" class="group-nav card" aria-label="今天想享受">
+    <section v-if="groups.length && source !== 'mine'" class="group-nav card" aria-label="今天想享受">
       <div class="tag-head">
         <span class="tag-label">今天想享受</span>
         <span class="tag-note">
@@ -412,7 +415,7 @@ onMounted(async () => {
     </section>
 
     <!-- 二级标签：只有「美食」这类有口味可挑的才出现；奶茶/甜点不弹这个框 -->
-    <section v-if="tags.length" class="tag-nav card" aria-label="口味标签">
+    <section v-if="tags.length && source !== 'mine'" class="tag-nav card" aria-label="口味标签">
       <div class="tag-head">
         <span class="tag-label">口味</span>
         <span class="tag-note">
@@ -434,7 +437,7 @@ onMounted(async () => {
     </section>
 
     <!-- 价位：预算筛选，档位两端都含；不选就是不限 -->
-    <section class="tag-nav price-nav card" aria-label="价位">
+    <section v-if="source !== 'mine'" class="tag-nav price-nav card" aria-label="价位">
       <div class="tag-head">
         <span class="tag-label">预算</span>
         <span class="tag-note">

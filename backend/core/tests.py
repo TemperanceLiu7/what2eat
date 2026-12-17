@@ -221,6 +221,16 @@ class RandomDishTests(BaseApiTest):
         # 40 次抽签下，三个来源的菜都应该出现过（权重都 > 0）
         self.assertEqual(seen, allowed)
 
+    def test_random_mine_ignores_tag_and_price_filters(self):
+        """「想吃·吃过」不叠标签和价位筛选：传了也不缩小自己的候选池。"""
+        client, _ = self.new_client()
+        client.post(LIKE, {"target_type": "dish", "target_id": self.dish_a.id}, format="json")
+        response = client.get(
+            RANDOM, {"source": "mine", "category": "甜点", "price_min": "999"}
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["dish"]["id"], self.dish_a.id)
+
     def test_random_mine_ignores_other_users_data(self):
         """别人点赞 / 打卡的菜不能进我的候选池。"""
         client, _ = self.new_client()
