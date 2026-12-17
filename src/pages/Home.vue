@@ -730,9 +730,9 @@ onMounted(async () => {
 
 .category-nav {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 4px;
-  padding: 18px 10px;
+  padding: 16px 6px;
   margin-bottom: 18px;
 }
 
@@ -740,8 +740,9 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 8px 4px;
+  gap: 6px;
+  padding: 6px 0;
+  min-width: 0;
   border: none;
   background: transparent;
   border-radius: 14px;
@@ -754,10 +755,10 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
-  font-size: 26px;
-  border-radius: 18px;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  border-radius: 15px;
   background: linear-gradient(145deg, var(--brand-soft), var(--surface-soft));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 10px rgba(138, 90, 68, 0.14);
   transition: all var(--dur-fast) var(--ease-out);
@@ -767,8 +768,14 @@ onMounted(async () => {
   box-shadow: 0 6px 16px var(--brand-glow);
   transform: scale(1.06);
 }
-.category-label { font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.category-label { font-size: 12px; font-weight: 600; color: var(--ink-soft); white-space: nowrap; }
 .category.active .category-label { color: var(--hot); font-weight: 700; }
+
+@media (max-width: 400px) {
+  .category-nav { gap: 2px; padding: 14px 4px; }
+  .category-icon { width: 38px; height: 38px; font-size: 19px; border-radius: 13px; }
+  .category-label { font-size: 10.5px; }
+}
 
 /* ---------- 一级标签框（今天想享受：美食 / 奶茶 / 甜点） ---------- */
 .group-nav {
