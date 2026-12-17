@@ -494,6 +494,7 @@ class RandomDishView(APIView):
             .annotate(comment_count=Count("comments"))
             .prefetch_related("tags")
         )
+        personal_checkins: list[Checkin] = []
         if source in PERSONAL_SOURCES:
             # 「想吃·吃过」= 点赞 + 收藏 + 自己打卡/记录里关联过的菜，合成一个候选池
             like_ids = Like.objects.filter(
@@ -505,7 +506,42 @@ class RandomDishView(APIView):
             eaten_ids = Checkin.objects.filter(
                 user=request.user, dish__isnull=False
             ).values_list("dish_id", flat=True)
-            personal_ids = set(like_ids) | set(fav_ids) | set(eaten_ids)
+            # 点赞 / 收藏过的「打卡」也算：打卡关联了菜就用那道菜
+            liked_checkin_ids = set(
+                Like.objects.filter(
+                    user=request.user, target_type=TargetType.CHECKIN
+                ).values_list("target_id", flat=True)
+            )
+            fav_checkin_ids = set(
+                Favorite.objects.filter(
+                    user=request.user, target_type=TargetType.CHECKIN
+                ).values_list("target_id", flat=True)
+            )
+            checkin_ids = liked_checkin_ids | fav_checkin_ids
+            linked_ids = set(
+                Checkin.objects.filter(
+                    id__in=checkin_ids, dish__isnull=False
+                ).values_list("dish_id", flat=True)
+            )
+            personal_ids = set(like_ids) | set(fav_ids) | set(eaten_ids) | linked_ids
+
+            # 「今天吃了啥」存的是自由填写的菜名，没有关联菜品；
+            # 这些打卡（自己的 / 点赞过的 / 收藏过的）按菜名当候选，能对上菜品库的就用菜品
+            personal_checkins = list(
+                Checkin.objects.select_related("user")
+                .filter(Q(user=request.user) | Q(id__in=checkin_ids), dish__isnull=True)
+                .order_by("-created_at", "-id")
+            )
+            names = {
+                n
+                for n in ((c.dish_name or c.title or "").strip() for c in personal_checkins)
+                if n
+            }
+            if names:
+                matched = Dish.objects.filter(
+                    shop__status=Shop.Status.OPEN, name__in=names
+                ).values_list("id", flat=True)
+                personal_ids |= set(matched)
             queryset = queryset.filter(id__in=personal_ids)
         elif source != "all":
             queryset = queryset.filter(shop__type=source)
@@ -526,7 +562,19 @@ class RandomDishView(APIView):
                 queryset = queryset.filter(price__lte=price_max)
 
         pool = list(queryset)
-        if not pool:
+
+        # 自由填写的打卡菜名不在菜品库（没有档口、价格），当作轻量候选一起抽
+        extra_checkins: list[Checkin] = []
+        if personal_checkins:
+            seen_names = {(d.name or "").strip() for d in pool}
+            for c in personal_checkins:
+                name = (c.dish_name or c.title or "").strip()
+                if not name or name in seen_names:
+                    continue
+                seen_names.add(name)
+                extra_checkins.append(c)
+
+        if not pool and not extra_checkins:
             # 个人来源优先给「怎么才能有」的提示，而不是笼统的没菜
             if source == "mine":
                 raise ApiError(
@@ -568,18 +616,35 @@ class RandomDishView(APIView):
                 if piece.isdigit():
                     recent_set.add(int(piece))
 
-        candidates = [d for d in pool if d.id not in recent_set] or pool
+        candidates: list[tuple[str, object]] = [("dish", d) for d in pool] + [
+            ("checkin", c) for c in extra_checkins
+        ]
+        # 最近吃过的菜品避开；全被避开时退回完整候选池
+        filtered = [
+            item
+            for item in candidates
+            if not (item[0] == "dish" and item[1].id in recent_set)
+        ]
+        candidates = filtered or candidates
 
         base = float(getattr(settings, "RECOMMEND_WEIGHT_BASE", 1.0))
         heat_factor = float(getattr(settings, "RECOMMEND_WEIGHT_HEAT", 0.06))
-        weights = [max(base + dish.heat * heat_factor, 0.01) for dish in candidates]
+        weights = [
+            max(base + obj.heat * heat_factor, 0.01) if kind == "dish" else base
+            for kind, obj in candidates
+        ]
 
-        dish = random.choices(candidates, weights=weights, k=1)[0]
-        picked_index = candidates.index(dish)
+        kind, chosen = random.choices(candidates, weights=weights, k=1)[0]
+        picked_index = next(i for i, (_, obj) in enumerate(candidates) if obj is chosen)
+
+        if kind == "dish":
+            payload = DishSerializer(chosen, context=dish_context(request, [chosen])).data
+        else:
+            payload = self._checkin_candidate(request, chosen)
 
         return ok(
             {
-                "dish": DishSerializer(dish, context=dish_context(request, [dish])).data,
+                "dish": payload,
                 "source": source,
                 "category": category,
                 "tags": tags,
@@ -593,6 +658,41 @@ class RandomDishView(APIView):
             },
             "",
         )
+
+    @staticmethod
+    def _checkin_candidate(request, checkin: Checkin) -> dict:
+        """把一条没关联菜品的打卡包装成「菜品」形状返回，前端少改。"""
+        image = ""
+        if checkin.image:
+            try:
+                image = request.build_absolute_uri(checkin.image.url)
+            except Exception:
+                image = ""
+        return {
+            "id": None,
+            "name": (checkin.dish_name or checkin.title or "").strip(),
+            "shopId": None,
+            "shop": None,
+            "image": image,
+            "description": checkin.content or "",
+            "desc": checkin.content or "",
+            "price": None,
+            "category": "",
+            "emoji": "🍽️",
+            "likes": 0,
+            "favorites": 0,
+            "heat": 0,
+            "source": "",
+            "sourceLabel": "来自打卡",
+            "liked": False,
+            "favorited": False,
+            "commentCount": 0,
+            "categoryTag": "",
+            "tags": [],
+            "fromCheckin": True,
+            "checkinId": checkin.id,
+            "checkinWho": checkin.user.username if checkin.user_id else "",
+        }
 
 
 class DishTagListView(APIView):

@@ -231,6 +231,29 @@ class RandomDishTests(BaseApiTest):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["data"]["dish"]["id"], self.dish_a.id)
 
+    def test_random_mine_includes_freeform_checkin(self):
+        """「今天吃了啥」自由填写的打卡（没关联菜品）也能被抽到。"""
+        client, _ = self.new_client()
+        Checkin.objects.create(user=User.objects.get(username="stu1"), title="自创沙拉碗")
+        response = client.get(RANDOM, {"source": "mine"})
+        self.assertEqual(response.status_code, 200, response.content)
+        dish = response.json()["data"]["dish"]
+        self.assertEqual(dish["name"], "自创沙拉碗")
+        self.assertTrue(dish["fromCheckin"])
+        self.assertIsNone(dish["id"])
+
+    def test_random_mine_includes_liked_checkin(self):
+        """点赞 / 收藏过的打卡，即使没关联菜品也进候选池。"""
+        client, _ = self.new_client()
+        other, _ = self.new_client("stu2")
+        checkin = Checkin.objects.create(
+            user=User.objects.get(username="stu2"), title="别人的火鸡面"
+        )
+        client.post(LIKE, {"target_type": "checkin", "target_id": checkin.id}, format="json")
+        response = client.get(RANDOM, {"source": "mine"})
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()["data"]["dish"]["name"], "别人的火鸡面")
+
     def test_random_mine_ignores_other_users_data(self):
         """别人点赞 / 打卡的菜不能进我的候选池。"""
         client, _ = self.new_client()

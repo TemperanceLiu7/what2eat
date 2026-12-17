@@ -16,8 +16,10 @@ from django.contrib import admin, messages
 from django.contrib.admin.exceptions import NotRegistered
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.contrib.auth.models import Group
 from django.db.models import Count, F
 from django.utils import timezone
+from django.utils.html import format_html
 
 from .models import Checkin, Dish, Favorite, Like, Report, Shop, User, Vote, VoteRecord
 
@@ -274,9 +276,9 @@ class VoteRecordInline(admin.TabularInline):
 @admin.register(Vote)
 class VoteAdmin(admin.ModelAdmin):
     list_display = (
-        "id", "title", "target", "status", "target_count", "need_display",
-        "agree_count", "disagree_count", "deadline", "created_at",
+        "id", "title_cell", "status", "votes_display", "need_display", "deadline",
     )
+    list_display_links = ("title_cell",)
     list_filter = ("status", "created_at")
     search_fields = ("title", "target", "creator__username")
     list_select_related = ("creator",)
@@ -284,6 +286,20 @@ class VoteAdmin(admin.ModelAdmin):
     inlines = (VoteRecordInline,)
     readonly_fields = ("created_at", "agree_count", "disagree_count")
     actions = ("action_settle", "action_close")
+
+    @admin.display(description="标题", ordering="title")
+    def title_cell(self, obj: Vote):
+        # 单行 + 省略号，鼠标悬停看全称，避免标题被挤成一字一行
+        return format_html(
+            '<span title="{}" style="display:inline-block;max-width:320px;overflow:hidden;'
+            'text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom">{}</span>',
+            obj.title,
+            obj.title,
+        )
+
+    @admin.display(description="同意 / 反对")
+    def votes_display(self, obj: Vote) -> str:
+        return f"{obj.agree_count} / {obj.disagree_count}"
 
     @admin.display(description="过半所需")
     def need_display(self, obj: Vote) -> int:
@@ -315,3 +331,13 @@ class VoteRecordAdmin(admin.ModelAdmin):
     search_fields = ("vote__title", "user__username", "user__name")
     list_select_related = ("vote", "user")
     readonly_fields = ("created_at",)
+
+
+# ---------------------------------------------------------------------------
+# 后台只留业务模型：Django 自带的「认证和授权 → 组」用不到，隐藏掉
+# （账号权限直接写在 User 的 role / is_staff / is_superuser 上）
+# ---------------------------------------------------------------------------
+try:
+    admin.site.unregister(Group)
+except NotRegistered:
+    pass
